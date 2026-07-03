@@ -264,13 +264,13 @@ function CounselingSection({counseling=[],onChange,readOnly}) {
 }
 
 // ── 학습 통계 ─────────────────────────────────────────────
-function StatsView({students,classTeachers}) {
+function StatsView({students,classTeachers,hwTypes=HW_TYPES_DEFAULT,hwTotal=41}) {
   const [mode,setMode]=useState("class");
   const classGroups={};
   students.forEach(s=>{const c=s.info.className;if(!classGroups[c])classGroups[c]=[];classGroups[c].push(s);});
   const classData=Object.entries(classGroups).map(([cls,ss])=>({
     name:cls.length>5?cls.slice(0,5):cls, cls,
-    숙제:Math.round(ss.reduce((sum,s)=>sum+sessSummary(s),0)/ss.length),
+    숙제:Math.round(ss.reduce((sum,s)=>sum+sessSummary(s,hwTypes,hwTotal),0)/ss.length),
     출석:Math.round(ss.reduce((sum,s)=>{const a=calcAttend(s.attend||{});return sum+pct(a.out,20);},0)/ss.length),
     인원:ss.length, 상담:ss.filter(s=>s.counseling?.length>0).length,
     teacher:classTeachers[cls]||"",
@@ -280,7 +280,7 @@ function StatsView({students,classTeachers}) {
   students.forEach(s=>{const t=classTeachers[s.info.className]||"미배정";if(!teacherGroups[t])teacherGroups[t]=[];teacherGroups[t].push(s);});
   const teacherData=Object.entries(teacherGroups).map(([t,ss])=>({
     name:t.length>4?t.slice(0,4):t, fullName:t, 수강생수:ss.length,
-    숙제:Math.round(ss.reduce((sum,s)=>sum+sessSummary(s),0)/ss.length),
+    숙제:Math.round(ss.reduce((sum,s)=>sum+sessSummary(s,hwTypes,hwTotal),0)/ss.length),
     출석:Math.round(ss.reduce((sum,s)=>{const a=calcAttend(s.attend||{});return sum+pct(a.out,20);},0)/ss.length),
   }));
 
@@ -1176,7 +1176,7 @@ function BatchPrintView({students,classTeachers,hwTypes,hwTotal,onClose}) {
               <div style={{background:"#fff",borderRadius:10,padding:14,border:`1px solid ${C.border}`}}>
                 <div style={{fontSize:12,fontWeight:800,color:C.navy,marginBottom:8}}>📚 숙제 이행률</div>
                 {hwStats.map(h=><PBar key={h.sid} label={h.name} value={h.p} color={h.p>=80?C.success:h.p>=50?C.warn:C.danger}/>)}
-                <div style={{marginTop:8,fontSize:11,color:C.textMid}}>전체 {totalDone}/{totalPoss}문제 ({pct(totalDone,totalPoss)}%)</div>
+                <div style={{marginTop:8,fontSize:11,color:C.textMid}}>전체 {totalDone}/{totalPoss}문제 완료 ({pct(totalDone,totalPoss)}%)</div>
               </div>
               {/* 출석 */}
               <div style={{background:"#fff",borderRadius:10,padding:14,border:`1px solid ${C.border}`}}>
@@ -1509,8 +1509,8 @@ export default function App() {
       .filter(s=>teacherFilter==="전체"||classTeachers[s.info.className]===teacherFilter)
       .filter(s=>classFilter==="전체"||s.info.className===classFilter)
       .filter(s=>!searchQuery||s.info.name.includes(searchQuery));
-    if(sortMode==="달성률 높은순") list=[...list].sort((a,b)=>sessSummary(b)-sessSummary(a));
-    else if(sortMode==="달성률 낮은순") list=[...list].sort((a,b)=>sessSummary(a)-sessSummary(b));
+    if(sortMode==="달성률 높은순") list=[...list].sort((a,b)=>sessSummary(b,hwTypes,hwTotal)-sessSummary(a,hwTypes,hwTotal));
+    else if(sortMode==="달성률 낮은순") list=[...list].sort((a,b)=>sessSummary(a,hwTypes,hwTotal)-sessSummary(b,hwTypes,hwTotal));
     else if(sortMode==="이름순") list=[...list].sort((a,b)=>a.info.name.localeCompare(b.info.name,"ko"));
     else if(sortMode==="상담 많은순") list=[...list].sort((a,b)=>(b.counseling||[]).length-(a.counseling||[]).length);
     else list=[...list].sort((a,b)=>a.info.className.localeCompare(b.info.className,"ko")||a.info.name.localeCompare(b.info.name,"ko"));
@@ -1519,10 +1519,10 @@ export default function App() {
 
   const visibleSess=student?SESSIONS.filter(s=>!s.subs.every(sub=>isPassed(sub.id,student.info))):SESSIONS;
   const curSubData=student?.subjects?.[activeSub]||makeSubData();
-  const hwDone=calcHw(curSubData);
+  const hwDone=calcHw(curSubData,hwTypes);
 
   // 경고 대상 (출석률 50% 미만 or 숙제 20% 미만)
-  const warningStudents=useMemo(()=>students.filter(s=>{const a=calcAttend(s.attend||{});const attP=pct(a.out,20);const hwP=sessSummary(s);return hwP<20;}),[students]);
+  const warningStudents=useMemo(()=>students.filter(s=>sessSummary(s,hwTypes,hwTotal)<20),[students,hwTypes,hwTotal]);
 
   if(!isLoggedIn) return <LoginScreen onLogin={mode=>{setIsLoggedIn(true);setIsReadOnly(mode==="readonly");}} storedPw={storedPw}/>;
   if(showBatchPrint) return (
@@ -1614,7 +1614,7 @@ export default function App() {
             </div>
 
             {/* 통계 */}
-            {showStats&&students.length>0&&<div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`,marginBottom:14}}><StatsView students={students} classTeachers={classTeachers}/></div>}
+            {showStats&&students.length>0&&<div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`,marginBottom:14}}><StatsView students={students} classTeachers={classTeachers} hwTypes={hwTypes} hwTotal={hwTotal}/></div>}
 
             {/* 담당 건축사 필터 */}
             {teacherListFull.length>1&&<div style={{marginBottom:12}}>
@@ -1760,8 +1760,8 @@ export default function App() {
                             {sess.subs.map(sub=>(<button key={sub.id} onClick={()=>setActiveSub(sub.id)} style={{padding:"6px 14px",borderRadius:8,border:`1.5px solid ${activeSub===sub.id?C.accent:C.border}`,background:activeSub===sub.id?C.accent+"22":C.card,color:activeSub===sub.id?C.navy:C.textMid,fontWeight:600,cursor:"pointer",fontSize:12}}>{sub.name}</button>))}
                           </div>
                           <div style={{background:C.card,borderRadius:14,padding:"14px 20px",marginBottom:20,border:`1.5px solid ${C.border}`,display:"flex",alignItems:"center",gap:20}}>
-                            <Donut value={hwDone} total={HW_TOTAL} color={C.blue} size={72}/>
-                            <div style={{flex:1}}><div style={{fontWeight:700,fontSize:14,color:C.navy,marginBottom:6}}>{subName(activeSub)} — 숙제 달성률</div><PBar value={pct(hwDone,HW_TOTAL)} color={hwDone>=30?C.success:hwDone>=15?C.warn:C.blue} h={10}/><div style={{marginTop:4,fontSize:12,color:C.textMid}}>{hwDone}/{HW_TOTAL} 문제 완료</div></div>
+                            <Donut value={hwDone} total={hwTotal} color={C.blue} size={72}/>
+                            <div style={{flex:1}}><div style={{fontWeight:700,fontSize:14,color:C.navy,marginBottom:6}}>{subName(activeSub)} — 숙제 달성률</div><PBar value={pct(hwDone,hwTotal)} color={hwDone>=30?C.success:hwDone>=15?C.warn:C.blue} h={10}/><div style={{marginTop:4,fontSize:12,color:C.textMid}}>{hwDone}/{hwTotal} 문제 완료</div></div>
                           </div>
                           <div style={{display:"flex",flexDirection:"column",gap:20}}>
                             <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}><SecT>📝 숙제 이행률 (총 {hwTotal}문제)</SecT><HwAcc subjectId={activeSub} subjectData={curSubData}
