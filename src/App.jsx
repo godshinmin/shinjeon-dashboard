@@ -27,14 +27,14 @@ const SESSIONS = [
   {id:"s3",label:"3교시",subs:[{id:"구조",name:"구조문제"},{id:"단면",name:"단면문제"}]},
 ];
 const GICHUL = ["2020년 1회","2020년 2회","2021년 1회","2021년 2회","2022년 1회","2022년 2회","2023년 1회","2023년 2회","2024년 1회","2024년 2회","2025년 1회","2025년 2회","2026년 1회"];
-const HW_TYPES = [
+const HW_TYPES_DEFAULT = [
   {id:"이해",name:"이해문제",count:10},
   {id:"기초",name:"기초문제",count:4},
   {id:"집중",name:"집중문제",count:6},
   {id:"기출",name:"과년도 기출",count:13},
   {id:"심화",name:"심화문제",count:8},
 ];
-const HW_TOTAL = HW_TYPES.reduce((s,t)=>s+t.count,0);
+// HW_TOTAL은 상태에서 계산
 const GRADES = ["A","B","C","D","F"];
 const GS = {A:5,B:4,C:3,D:2,F:1};
 const WEEKS = Array.from({length:20},(_,i)=>i+1);
@@ -63,7 +63,7 @@ const isPassed = (subId,info) => SESSIONS.some(sess=>(info?.passedSessions||[]).
 const pct = (v,t) => t===0?0:Math.round((v/t)*100);
 const gCol = g => ({A:C.success,B:C.blue,C:C.warn,D:C.warn,F:C.danger}[g]||C.textLight);
 const uid = () => String(Date.now()+Math.floor(Math.random()*999999));
-const calcHw = sd => { let n=0; HW_TYPES.forEach(t=>{ for(let i=0;i<t.count;i++) if(sd?.hw?.[t.id]?.[i]) n++; }); return n; };
+const calcHw = (sd,types) => { const tps=types||HW_TYPES_DEFAULT; let n=0; tps.forEach(t=>{ for(let i=0;i<t.count;i++) if(sd?.hw?.[t.id]?.[i]) n++; }); return n; };
 const calcAttend = att => { let out=0,absent=0,late=0; WEEKS.forEach(w=>{ const s=att?.[w]; if(s==="출석")out++; else if(s==="결석")absent++; else if(s==="지각")late++; }); return {out,absent,late,total:20}; };
 const makeSubData = () => ({hw:{},mid:{plan:"",work:"",rank:""},final:{plan:"",work:"",rank:""},comment:""});
 const makeStudent = (id,name="새 수강생") => ({
@@ -78,7 +78,7 @@ const makeStudent = (id,name="새 수강생") => ({
 const sessSummary = s => {
   const ids=allSubIds().filter(sid=>!isPassed(sid,s.info));
   if(!ids.length) return 100;
-  return pct(ids.reduce((acc,sid)=>acc+calcHw(s.subjects[sid]||makeSubData()),0),HW_TOTAL*ids.length);
+  return pct(ids.reduce((acc,sid)=>acc+calcHw(s.subjects[sid]||makeSubData()),0),hwTotal*ids.length);
 };
 
 // ── SEED 데이터 ───────────────────────────────────────────
@@ -352,7 +352,7 @@ function StatsView({students,classTeachers}) {
 }
 
 // ── 설정 모달 ─────────────────────────────────────────────
-function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,setCustomClasses,classTeachers,setClassTeachers,teacherNames,setTeacherNames,classSchedules,setClassSchedules,allCls=[],onClose}) {
+function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,setCustomClasses,classTeachers,setClassTeachers,teacherNames,setTeacherNames,classSchedules,setClassSchedules,allCls=[],hwTypes,setHwTypes,onClose}) {
   const [tab,setTab]=useState("schedule");
   const [pwFields,setPwFields]=useState({cur:"",nw:"",con:""});
   const [pwMsg,setPwMsg]=useState("");
@@ -376,7 +376,7 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
   const doRenameTeacher=(old,nw)=>{if(!nw.trim()||nw.trim()===old){setEditingTeacher(null);return;}const u=teacherNames.map(t=>t===old?nw.trim():t);setTeacherNames(u);lsSet("sj_teacher_names",u);const t={};Object.entries(classTeachers).forEach(([k,v])=>{t[k]=v===old?nw.trim():v;});setClassTeachers(t);lsSet("sj_class_teachers",t);setEditingTeacher(null);setTeacherMsg("✅ 이름이 변경됐어요!");setTimeout(()=>setTeacherMsg(""),2000);};
   const delTeacher=(name)=>{const u=teacherNames.filter(t=>t!==name);setTeacherNames(u);lsSet("sj_teacher_names",u);const t={};Object.entries(classTeachers).forEach(([k,v])=>{if(v!==name)t[k]=v;});setClassTeachers(t);lsSet("sj_class_teachers",t);};
 
-  const TABS=[["schedule","📅 수업 일정"],["teacher_mgmt","👨‍🏫 건축사 관리"],["class_teacher","🔗 반 배정"],["class","🏛 반 관리"],["pw","🔑 비밀번호"]];
+  const TABS=[["schedule","📅 수업 일정"],["hw","📝 문제 관리"],["teacher_mgmt","👨‍🏫 건축사 관리"],["class_teacher","🔗 반 배정"],["class","🏛 반 관리"],["pw","🔑 비밀번호"]];
 
   const RenInput=({initVal,onSave,onCancel})=>{const[v,sv]=useState(initVal);return(<><input value={v} onChange={e=>sv(e.target.value)} autoFocus onKeyDown={e=>{if(e.key==="Enter")onSave(v);if(e.key==="Escape")onCancel();}} style={{flex:1,padding:"6px 10px",borderRadius:7,border:`1.5px solid ${C.blue}`,fontSize:13,outline:"none"}}/><button onClick={()=>onSave(v)} style={{background:C.success,color:"#fff",border:"none",borderRadius:7,padding:"6px 12px",fontWeight:700,cursor:"pointer",fontSize:12}}>저장</button><button onClick={onCancel} style={{background:C.bg,border:`1px solid ${C.border}`,borderRadius:7,padding:"6px 10px",cursor:"pointer",fontSize:12,color:C.textMid}}>취소</button></>);};
 
@@ -393,6 +393,9 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
       </div>
       <div style={{padding:24}}>
         {/* 수업 일정 */}
+        {tab==="hw"&&(
+          <HwManageTab hwTypes={hwTypes} setHwTypes={setHwTypes}/>
+        )}
         {tab==="schedule"&&(
           <ClassScheduleTab allCls={allCls} classSchedules={classSchedules} setClassSchedules={setClassSchedules} readOnly={false}/>
         )}
@@ -590,6 +593,82 @@ function dayLabel(ds) {
   return days[new Date(ds).getDay()];
 }
 
+
+// ── 개인과외 개별 일정 설정 패널 ──────────────────────────
+function IndividualSchedulePanel({student, onUpdate, readOnly}) {
+  const cs = student.info.classSchedule || {weekday:6,time:"09:00",startDate:"2026-04-04",holidays:[]};
+  const [newHoliday, setNewHoliday] = useState("");
+
+  const addHoliday = () => {
+    const d = newHoliday.trim(); if(!d) return;
+    onUpdate("holidays", [...(cs.holidays||[]), d]);
+    setNewHoliday("");
+  };
+  const removeHoliday = (d) => onUpdate("holidays", (cs.holidays||[]).filter(h=>h!==d));
+
+  const dates = genClassDates(cs);
+
+  return (
+    <div style={{background:C.card,borderRadius:14,padding:20,border:`1.5px solid ${C.accent}60`,marginBottom:16}}>
+      <SecT>⚙️ 개인 수업 일정 설정 <span style={{fontSize:11,color:C.textLight,fontWeight:400}}>— {student.info.name}님 전용</span></SecT>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:14,marginBottom:14}}>
+        <div>
+          <label style={{fontSize:11,fontWeight:700,color:C.textMid,display:"block",marginBottom:6}}>📆 수업 요일</label>
+          <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
+            {WEEKDAY_NAMES.map((d,i)=>(
+              <button key={i} onClick={()=>!readOnly&&onUpdate("weekday",i)}
+                style={{padding:"5px 9px",borderRadius:7,border:`1.5px solid ${cs.weekday===i?C.blue:C.border}`,background:cs.weekday===i?C.blue:C.card,color:cs.weekday===i?"#fff":C.textMid,fontWeight:cs.weekday===i?800:400,cursor:"pointer",fontSize:12}}>
+                {d}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <label style={{fontSize:11,fontWeight:700,color:C.textMid,display:"block",marginBottom:6}}>⏰ 수업 시간</label>
+          <input type="time" value={cs.time||"09:00"} onChange={e=>!readOnly&&onUpdate("time",e.target.value)} disabled={readOnly}
+            style={{padding:"8px 12px",borderRadius:8,border:`1.5px solid ${C.border}`,fontSize:13,outline:"none",fontWeight:700,color:C.navy}}/>
+        </div>
+        <div>
+          <label style={{fontSize:11,fontWeight:700,color:C.textMid,display:"block",marginBottom:6}}>🗓 첫 수업 날짜</label>
+          <input type="date" value={cs.startDate||"2026-04-04"} min="2026-04-01" max="2026-09-12"
+            onChange={e=>!readOnly&&onUpdate("startDate",e.target.value)} disabled={readOnly}
+            style={{padding:"8px 12px",borderRadius:8,border:`1.5px solid ${C.border}`,fontSize:12,outline:"none",color:C.navy}}/>
+        </div>
+      </div>
+      {/* 수업일 미리보기 */}
+      {dates.length>0&&(
+        <div style={{marginBottom:12,background:C.bg,borderRadius:9,padding:"10px 14px"}}>
+          <div style={{fontSize:11,fontWeight:700,color:C.textMid,marginBottom:6}}>생성된 수업일 {dates.length}회</div>
+          <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
+            {dates.slice(0,8).map((d,i)=><span key={d} style={{fontSize:10,background:C.blue+"14",border:`1px solid ${C.blue}44`,borderRadius:5,padding:"2px 7px",color:C.blue}}>{i+1}. {d}</span>)}
+            {dates.length>8&&<span style={{fontSize:10,color:C.textLight}}>... 외 {dates.length-8}회</span>}
+          </div>
+        </div>
+      )}
+      {/* 휴강일 */}
+      <div style={{borderTop:`1px solid ${C.border}`,paddingTop:12}}>
+        <div style={{fontSize:11,fontWeight:700,color:C.textMid,marginBottom:8}}>🚫 휴강일</div>
+        {!readOnly&&(
+          <div style={{display:"flex",gap:8,marginBottom:8}}>
+            <input type="date" value={newHoliday} min="2026-04-01" max="2026-09-12" onChange={e=>setNewHoliday(e.target.value)}
+              style={{padding:"7px 12px",borderRadius:8,border:`1.5px solid ${C.border}`,fontSize:12,outline:"none",color:C.navy}}/>
+            <button onClick={addHoliday} style={{background:C.danger,color:"#fff",border:"none",borderRadius:8,padding:"7px 14px",fontWeight:700,cursor:"pointer",fontSize:12}}>추가</button>
+          </div>
+        )}
+        <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+          {(cs.holidays||[]).length===0&&<span style={{fontSize:11,color:C.textLight}}>휴강일 없음</span>}
+          {[...(cs.holidays||[])].sort().map(d=>(
+            <span key={d} style={{background:"#FEF2F2",border:`1px solid ${C.danger}44`,borderRadius:6,padding:"4px 9px",fontSize:11,color:C.danger,fontWeight:700,display:"flex",alignItems:"center",gap:4}}>
+              🚫 {d}
+              {!readOnly&&<button onClick={()=>removeHoliday(d)} style={{background:"none",border:"none",cursor:"pointer",color:C.danger,fontSize:12,fontWeight:900,lineHeight:1}}>×</button>}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── 주차별 출석 리스트 ───────────────────────────────────
 function AttendList({classDates=[], attend={}, onAttendChange, readOnly}) {
   const sColor = s => s==="출석"?C.success:s==="결석"?C.danger:s==="지각"?C.warn:C.border;
@@ -608,7 +687,7 @@ function AttendList({classDates=[], attend={}, onAttendChange, readOnly}) {
 
   return (
     <div>
-      <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}}>
+      <div style={{display:"flex",gap:8,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
         {[["출석",attended,C.success],["결석",absent,C.danger],["지각",late,C.warn]].map(([l,n,col])=>(
           <div key={l} style={{background:col+"12",borderRadius:8,padding:"6px 14px",border:`1px solid ${col}44`}}>
             <span style={{fontSize:11,color:col,fontWeight:700}}>{l} {n}회</span>
@@ -618,6 +697,21 @@ function AttendList({classDates=[], attend={}, onAttendChange, readOnly}) {
           <span style={{fontSize:11,color:C.blue,fontWeight:700}}>출석률 {total>0?pct(attended,total):0}%</span>
         </div>
       </div>
+      {!readOnly&&classDates.filter(d=>d!==EXAM_DATE).length>0&&(
+        <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
+          <span style={{fontSize:11,color:C.textMid,display:"flex",alignItems:"center"}}>일괄:</span>
+          {[["전체 출석","출석",C.success],["전체 결석","결석",C.danger],["전체 지각","지각",C.warn],["전체 초기화","",C.textLight]].map(([lbl,status,col])=>(
+            <button key={lbl} onClick={()=>{
+              const upd={...attend};
+              classDates.filter(d=>d!==EXAM_DATE).forEach(d=>{
+                if(status==="") delete upd[d];
+                else upd[d]=status;
+              });
+              onAttendChange(upd);
+            }} style={{padding:"5px 12px",borderRadius:7,border:`1px solid ${col}55`,background:col+"12",color:col,cursor:"pointer",fontSize:11,fontWeight:700}}>{lbl}</button>
+          ))}
+        </div>
+      )}
       {classDates.length===0&&(
         <div style={{textAlign:"center",padding:"30px 0",color:C.textLight,fontSize:13}}>수업 일정이 없어요. 반 설정에서 수업 요일/날짜를 설정해주세요.</div>
       )}
@@ -764,7 +858,9 @@ function MakeupSection({makeups=[], onChange, allClasses=[], classDates=[], read
 
 // ── 반 일정 설정 탭 (SettingsModal 내부에서 사용) ─────────
 function ClassScheduleTab({allCls, classSchedules, setClassSchedules, readOnly}) {
-  const [selCls, setSelCls] = useState(allCls[0]||"");
+  const INDIVIDUAL_CATS_LOCAL = ["개인과외"];
+  const filteredCls = allCls.filter(c=>!INDIVIDUAL_CATS_LOCAL.includes(c));
+  const [selCls, setSelCls] = useState(filteredCls[0]||"");
   const [newHoliday, setNewHoliday] = useState("");
   const sched = classSchedules[selCls] || {weekday:6,time:"09:00",startDate:"2026-04-04",holidays:[]};
   const updSched = (key,val) => {
@@ -785,9 +881,10 @@ function ClassScheduleTab({allCls, classSchedules, setClassSchedules, readOnly})
       <div style={{marginBottom:16}}>
         <label style={{fontSize:12,fontWeight:700,color:C.textMid,display:"block",marginBottom:8}}>반 선택</label>
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          {allCls.map(c=>(
+          {filteredCls.map(c=>(
             <button key={c} onClick={()=>setSelCls(c)} style={{padding:"6px 12px",borderRadius:8,border:`1.5px solid ${selCls===c?C.blue:C.border}`,background:selCls===c?C.blue:C.card,color:selCls===c?"#fff":C.textMid,fontWeight:selCls===c?700:400,cursor:"pointer",fontSize:12}}>{c}</button>
           ))}
+          <div style={{fontSize:11,color:C.textLight,marginTop:4,width:"100%"}}>💡 개인과외는 수강생 개별 설정에서 일정을 잡아요</div>
         </div>
       </div>
 
@@ -850,6 +947,264 @@ function ClassScheduleTab({allCls, classSchedules, setClassSchedules, readOnly})
   );
 }
 
+
+// ── 문제 관리 (SettingsModal 탭) ──────────────────────────
+function HwManageTab({hwTypes,setHwTypes}) {
+  const [newName,setNewName]=useState("");
+  const [newCount,setNewCount]=useState(5);
+  const [msg,setMsg]=useState("");
+
+  const updType=(id,key,val)=>{
+    const u=hwTypes.map(t=>t.id===id?{...t,[key]:val}:t);
+    setHwTypes(u); lsSet("sj_hw_types",u);
+    sbSetSetting("sj_hw_types",JSON.stringify(u)).catch(()=>{});
+  };
+  const addType=()=>{
+    const name=newName.trim(); if(!name){setMsg("이름을 입력해주세요");return;}
+    if(hwTypes.find(t=>t.name===name)){setMsg("이미 있는 이름이에요");return;}
+    const id="custom_"+Date.now();
+    const u=[...hwTypes,{id,name,count:Number(newCount)||5}];
+    setHwTypes(u); lsSet("sj_hw_types",u);
+    sbSetSetting("sj_hw_types",JSON.stringify(u)).catch(()=>{});
+    setNewName(""); setNewCount(5);
+    setMsg("✅ 추가됐어요!"); setTimeout(()=>setMsg(""),2000);
+  };
+  const delType=(id)=>{
+    const u=hwTypes.filter(t=>t.id!==id);
+    setHwTypes(u); lsSet("sj_hw_types",u);
+    sbSetSetting("sj_hw_types",JSON.stringify(u)).catch(()=>{});
+  };
+  const resetDefault=()=>{
+    setHwTypes(HW_TYPES_DEFAULT); lsSet("sj_hw_types",HW_TYPES_DEFAULT);
+    sbSetSetting("sj_hw_types",JSON.stringify(HW_TYPES_DEFAULT)).catch(()=>{});
+    setMsg("✅ 기본값으로 초기화됐어요!"); setTimeout(()=>setMsg(""),2000);
+  };
+
+  return (
+    <div>
+      {msg&&<div style={{background:msg.startsWith("✅")?"#ECFDF5":"#FEF2F2",borderRadius:10,padding:"9px 14px",fontSize:12,color:msg.startsWith("✅")?C.success:C.danger,marginBottom:14}}>{msg}</div>}
+      <div style={{fontSize:11,color:C.textMid,marginBottom:12}}>📌 문제 추가/삭제는 <strong>전체 반 공통</strong>으로 적용됩니다</div>
+
+      {/* 현재 문제 목록 */}
+      <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:16,maxHeight:320,overflowY:"auto"}}>
+        {hwTypes.map(t=>(
+          <div key={t.id} style={{display:"flex",alignItems:"center",gap:10,background:C.bg,borderRadius:9,padding:"10px 14px",border:`1px solid ${C.border}`}}>
+            <div style={{flex:1}}>
+              <input value={t.name} onChange={e=>updType(t.id,"name",e.target.value)}
+                style={{fontSize:13,fontWeight:700,color:C.text,border:"none",background:"transparent",outline:"none",width:"100%"}}/>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:6}}>
+              <span style={{fontSize:11,color:C.textLight}}>문제 수:</span>
+              <button onClick={()=>t.count>1&&updType(t.id,"count",t.count-1)} style={{width:24,height:24,borderRadius:6,border:`1px solid ${C.border}`,background:C.card,cursor:"pointer",fontSize:14,fontWeight:700,color:C.textMid,display:"flex",alignItems:"center",justifyContent:"center"}}>−</button>
+              <span style={{fontSize:14,fontWeight:800,color:C.navy,minWidth:24,textAlign:"center"}}>{t.count}</span>
+              <button onClick={()=>updType(t.id,"count",t.count+1)} style={{width:24,height:24,borderRadius:6,border:`1px solid ${C.border}`,background:C.card,cursor:"pointer",fontSize:14,fontWeight:700,color:C.textMid,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
+            </div>
+            {!["이해","기초","집중","기출","심화"].includes(t.id)&&(
+              <button onClick={()=>delType(t.id)} style={{background:"none",border:`1px solid ${C.danger}44`,borderRadius:7,padding:"4px 10px",cursor:"pointer",fontSize:11,color:C.danger}}>삭제</button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div style={{fontSize:13,fontWeight:700,color:C.navy,marginBottom:8}}>+ 새 문제 유형 추가</div>
+      <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
+        <input value={newName} onChange={e=>setNewName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addType()} placeholder="예: 실전문제, 연습문제..."
+          style={{flex:1,minWidth:140,padding:"9px 12px",borderRadius:9,border:`1.5px solid ${C.border}`,fontSize:13,outline:"none"}}/>
+        <div style={{display:"flex",alignItems:"center",gap:6}}>
+          <span style={{fontSize:12,color:C.textMid}}>문제 수:</span>
+          <input type="number" min="1" max="50" value={newCount} onChange={e=>setNewCount(Number(e.target.value))}
+            style={{width:56,padding:"9px 8px",borderRadius:9,border:`1.5px solid ${C.border}`,fontSize:13,textAlign:"center",outline:"none"}}/>
+        </div>
+        <button onClick={addType} style={{background:C.blue,color:"#fff",border:"none",borderRadius:9,padding:"9px 16px",fontWeight:700,cursor:"pointer",fontSize:13}}>추가</button>
+      </div>
+      <button onClick={resetDefault} style={{background:"none",border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 14px",cursor:"pointer",fontSize:12,color:C.textMid}}>🔄 기본값으로 초기화</button>
+      <div style={{marginTop:12,fontSize:12,fontWeight:700,color:C.navy}}>
+        총 문제 수: {hwTypes.reduce((s,t)=>s+t.count,0)}개
+      </div>
+    </div>
+  );
+}
+
+// ── 일괄 출력 페이지 ──────────────────────────────────────
+function BatchPrintView({students,classTeachers,hwTypes,hwTotal,onClose}) {
+  const [filterMode,setFilterMode]=useState("all");  // all | class | teacher
+  const [filterVal,setFilterVal]=useState("");
+  const [printStudents,setPrintStudents]=useState([]);
+  const [ready,setReady]=useState(false);
+
+  const teacherList=[...new Set(students.map(s=>classTeachers[s.info.className]).filter(Boolean))].sort();
+  const classList=[...new Set(students.map(s=>s.info.className))].sort((a,b)=>a.localeCompare(b,"ko"));
+
+  const getFiltered=()=>{
+    if(filterMode==="all") return [...students];
+    if(filterMode==="class") return students.filter(s=>s.info.className===filterVal);
+    if(filterMode==="teacher") return students.filter(s=>classTeachers[s.info.className]===filterVal);
+    return [];
+  };
+
+  const prepare=()=>{
+    const list=getFiltered();
+    setPrintStudents(list);
+    setReady(true);
+  };
+
+  const doPrint=()=>window.print();
+
+  const calcHwPct=(s)=>{
+    const ids=allSubIds().filter(sid=>!isPassed(sid,s.info));
+    if(!ids.length) return 100;
+    return pct(ids.reduce((acc,sid)=>acc+calcHw(s.subjects[sid]||makeSubData(),hwTypes),0),hwTotal*ids.length);
+  };
+  const calcAttPct=(s)=>{const a=calcAttend(s.attend||{});return pct(a.out,20);};
+
+  return (
+    <div style={{minHeight:"100vh",background:C.bg,fontFamily:"'Noto Sans KR',sans-serif"}}>
+      <style>{`
+        @media print {
+          .no-print { display:none!important; }
+          .print-page { page-break-after: always; }
+          body { background: white!important; }
+          @page { margin: 15mm; }
+        }
+      `}</style>
+
+      {/* 컨트롤 패널 */}
+      <div className="no-print" style={{background:C.navy,padding:"16px 24px",position:"sticky",top:0,zIndex:100}}>
+        <div style={{display:"flex",alignItems:"center",gap:16,flexWrap:"wrap",maxWidth:1100,margin:"0 auto"}}>
+          <button onClick={onClose} style={{background:"#ffffff22",border:"none",borderRadius:8,color:"#fff",padding:"7px 14px",cursor:"pointer",fontSize:13,fontWeight:700}}>← 돌아가기</button>
+          <div style={{fontSize:16,fontWeight:900,color:"#fff"}}>🖨️ 일괄 결과서 출력</div>
+          <div style={{flex:1}}/>
+          {ready&&<div style={{fontSize:13,color:C.accent,fontWeight:700}}>{printStudents.length}명 준비됨</div>}
+          <button onClick={doPrint} disabled={!ready} style={{background:ready?C.accent:C.textLight,color:C.navy,border:"none",borderRadius:9,padding:"9px 20px",fontWeight:800,cursor:ready?"pointer":"not-allowed",fontSize:14}}>🖨️ 인쇄 / PDF</button>
+        </div>
+      </div>
+
+      <div className="no-print" style={{maxWidth:700,margin:"0 auto",padding:"24px 16px"}}>
+        {/* 필터 선택 */}
+        <div style={{background:C.card,borderRadius:16,padding:28,marginBottom:20,border:`1px solid ${C.border}`}}>
+          <div style={{fontSize:16,fontWeight:800,color:C.navy,marginBottom:16}}>출력 범위 선택</div>
+          <div style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
+            {[["all","📋 전체 출력"],["class","🏛 반별 출력"],["teacher","👨‍🏫 선생님별 출력"]].map(([k,l])=>(
+              <button key={k} onClick={()=>{setFilterMode(k);setFilterVal("");setReady(false);}} style={{padding:"9px 18px",borderRadius:10,border:`1.5px solid ${filterMode===k?C.blue:C.border}`,background:filterMode===k?C.blue:C.card,color:filterMode===k?"#fff":C.textMid,fontWeight:700,cursor:"pointer",fontSize:13}}>{l}</button>
+            ))}
+          </div>
+
+          {filterMode==="class"&&(
+            <div>
+              <label style={{fontSize:12,fontWeight:700,color:C.textMid,display:"block",marginBottom:8}}>반 선택</label>
+              <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                {classList.map(c=>(
+                  <button key={c} onClick={()=>{setFilterVal(c);setReady(false);}} style={{padding:"6px 12px",borderRadius:8,border:`1.5px solid ${filterVal===c?C.blue:C.border}`,background:filterVal===c?C.blue:C.card,color:filterVal===c?"#fff":C.textMid,fontWeight:filterVal===c?700:400,cursor:"pointer",fontSize:12}}>
+                    {c} ({students.filter(s=>s.info.className===c).length}명)
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {filterMode==="teacher"&&(
+            <div>
+              <label style={{fontSize:12,fontWeight:700,color:C.textMid,display:"block",marginBottom:8}}>선생님 선택</label>
+              <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                {teacherList.map(t=>(
+                  <button key={t} onClick={()=>{setFilterVal(t);setReady(false);}} style={{padding:"6px 12px",borderRadius:8,border:`1.5px solid ${filterVal===t?C.accent:C.border}`,background:filterVal===t?C.accent:C.card,color:filterVal===t?C.navy:C.textMid,fontWeight:filterVal===t?700:400,cursor:"pointer",fontSize:12}}>
+                    👨‍🏫 {t} ({students.filter(s=>classTeachers[s.info.className]===t).length}명)
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div style={{marginTop:16,display:"flex",alignItems:"center",gap:12}}>
+            <div style={{fontSize:13,color:C.textMid}}>
+              대상: <strong>{getFiltered().length}명</strong>
+            </div>
+            <button onClick={prepare} disabled={filterMode!=="all"&&!filterVal}
+              style={{background:(filterMode==="all"||filterVal)?C.navy:C.border,color:"#fff",border:"none",borderRadius:10,padding:"10px 20px",fontWeight:800,cursor:(filterMode==="all"||filterVal)?"pointer":"not-allowed",fontSize:14}}>
+              출력 목록 준비
+            </button>
+          </div>
+        </div>
+
+        {/* 목록 미리보기 */}
+        {ready&&(
+          <div style={{background:C.card,borderRadius:16,padding:24,border:`1px solid ${C.border}`}}>
+            <div style={{fontSize:14,fontWeight:800,color:C.navy,marginBottom:14}}>출력 목록 ({printStudents.length}명)</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:8}}>
+              {printStudents.map(s=>(
+                <div key={s.id} style={{background:C.bg,borderRadius:9,padding:"10px 12px",border:`1px solid ${C.border}`}}>
+                  <div style={{fontSize:12,fontWeight:700,color:C.navy}}>
+                    <span style={{background:C.navy,color:C.accent,borderRadius:4,padding:"1px 5px",fontSize:9,marginRight:4}}>{s.info.className}</span>
+                    {s.info.name}
+                  </div>
+                  {classTeachers[s.info.className]&&<div style={{fontSize:10,color:C.textLight,marginTop:2}}>👨‍🏫 {classTeachers[s.info.className]}</div>}
+                  <div style={{fontSize:10,color:C.textMid,marginTop:3}}>숙제 {calcHwPct(s)}% · 출석 {calcAttPct(s)}%</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 인쇄용 결과서 */}
+      {ready&&printStudents.map((s,idx)=>{
+        const info=s.info;
+        const teacher=classTeachers?.[info.className]||"";
+        const activeIds=allSubIds().filter(sid=>!isPassed(sid,info));
+        const hwStats=activeIds.map(sid=>({sid,name:subName(sid),done:calcHw(s.subjects[sid],hwTypes),p:pct(calcHw(s.subjects[sid],hwTypes),hwTotal)}));
+        const totalDone=hwStats.reduce((a,h)=>a+h.done,0);
+        const totalPoss=hwTotal*activeIds.length;
+        const att=calcAttend(s.attend||{});
+        const attP=pct(att.out,20);
+        return (
+          <div key={s.id} className="print-page" style={{maxWidth:800,margin:"0 auto 40px",padding:"0 16px"}}>
+            <div style={{background:C.navy,borderRadius:12,padding:"20px 28px",marginBottom:14,color:"#fff"}}>
+              <div style={{fontSize:9,letterSpacing:3,color:C.accent,marginBottom:4}}>SHINJEON SQUARE · 신전스퀘어 · 건축사 자격시험 학업 성취 결과서</div>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
+                <div>
+                  <div style={{fontSize:18,fontWeight:900}}>{info.className} {info.name}</div>
+                  {teacher&&<div style={{fontSize:11,color:C.accent}}>👨‍🏫 {teacher}</div>}
+                  {info.goal&&<div style={{fontSize:11,color:"#8ab0d0"}}>🎯 {info.goal}</div>}
+                </div>
+                <div style={{textAlign:"right",fontSize:11,color:"#6880a0"}}>
+                  <div>출력일 {new Date().toLocaleDateString("ko-KR")}</div>
+                  <div>숙제 {pct(totalDone,totalPoss)}% · 출석 {attP}%</div>
+                </div>
+              </div>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
+              {/* 숙제 */}
+              <div style={{background:"#fff",borderRadius:10,padding:14,border:`1px solid ${C.border}`}}>
+                <div style={{fontSize:12,fontWeight:800,color:C.navy,marginBottom:8}}>📚 숙제 이행률</div>
+                {hwStats.map(h=><PBar key={h.sid} label={h.name} value={h.p} color={h.p>=80?C.success:h.p>=50?C.warn:C.danger}/>)}
+                <div style={{marginTop:8,fontSize:11,color:C.textMid}}>전체 {totalDone}/{totalPoss}문제 ({pct(totalDone,totalPoss)}%)</div>
+              </div>
+              {/* 출석 */}
+              <div style={{background:"#fff",borderRadius:10,padding:14,border:`1px solid ${C.border}`}}>
+                <div style={{fontSize:12,fontWeight:800,color:C.navy,marginBottom:8}}>📅 출석 현황</div>
+                <PBar value={attP} color={attP>=80?C.success:attP>=60?C.warn:C.danger} h={12} label="출석률"/>
+                <div style={{display:"flex",gap:10,marginTop:8,flexWrap:"wrap"}}>
+                  {[["출석",att.out,C.success],["결석",att.absent,C.danger],["지각",att.late,C.warn]].map(([l,n,col])=>(
+                    <span key={l} style={{fontSize:11,color:col,fontWeight:700}}>{l} {n}회</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {/* 종합평가 */}
+            {activeIds.some(sid=>s.subjects[sid]?.comment)&&(
+              <div style={{background:"#fff",borderRadius:10,padding:14,border:`1px solid ${C.border}`,marginBottom:14}}>
+                <div style={{fontSize:12,fontWeight:800,color:C.navy,marginBottom:8}}>✍️ 담당 건축사 종합평가</div>
+                {activeIds.map(sid=>{const c=s.subjects[sid]?.comment;if(!c)return null;return(
+                  <div key={sid} style={{marginBottom:6}}><span style={{fontSize:10,color:C.blue,fontWeight:700}}>{subName(sid)}: </span><span style={{fontSize:11,color:C.text}}>{c}</span></div>
+                );})}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── 로그인 화면 ───────────────────────────────────────────
 function LoginScreen({onLogin,storedPw}) {
   const [pw,setPw]=useState(""); const [err,setErr]=useState(false); const [loading,setLoading]=useState(false); const [showPw,setShowPw]=useState(false);
@@ -907,19 +1262,25 @@ function InfoForm({info,onChange,allClasses}) {
   );
 }
 
-function HwAcc({subjectId,subjectData,onToggle}) {
+function HwAcc({subjectId,subjectData,onToggle,hwTypes,onToggleAll}) {
   const [open,setOpen]=useState({});
   return (
     <div style={{display:"flex",flexDirection:"column",gap:8}}>
-      {HW_TYPES.map(type=>{
+      {hwTypes.map(type=>{
         const done=Array.from({length:type.count},(_,i)=>subjectData?.hw?.[type.id]?.[i]).filter(Boolean).length;
         const isOpen=open[type.id]; const isG=type.id==="기출";
         return (
           <div key={type.id} style={{border:`1px solid ${C.border}`,borderRadius:10,overflow:"hidden"}}>
-            <button onClick={()=>setOpen(p=>({...p,[type.id]:!p[type.id]}))} style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 14px",background:isOpen?C.navy:C.card,border:"none",cursor:"pointer"}}>
-              <div style={{display:"flex",alignItems:"center",gap:10}}><span style={{background:isOpen?C.accent:C.bg,color:isOpen?C.navy:C.blue,borderRadius:6,padding:"2px 8px",fontSize:11,fontWeight:700}}>{type.count}개</span><span style={{fontWeight:700,color:isOpen?"#fff":C.text,fontSize:14}}>{type.name}</span></div>
-              <div style={{display:"flex",alignItems:"center",gap:12}}><span style={{fontSize:12,color:isOpen?C.accentSoft:C.textLight}}>{done}/{type.count}</span><span style={{color:isOpen?C.accent:C.textLight,fontSize:18,transform:isOpen?"rotate(180deg)":"none",transition:"transform .2s"}}>▾</span></div>
-            </button>
+            <div style={{display:"flex",alignItems:"center"}}>
+              <button onClick={()=>setOpen(p=>({...p,[type.id]:!p[type.id]}))} style={{flex:1,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 14px",background:isOpen?C.navy:C.card,border:"none",cursor:"pointer",borderRadius:isOpen?"10px 0 0 0":"10px 0 0 10px"}}>
+                <div style={{display:"flex",alignItems:"center",gap:10}}><span style={{background:isOpen?C.accent:C.bg,color:isOpen?C.navy:C.blue,borderRadius:6,padding:"2px 8px",fontSize:11,fontWeight:700}}>{type.count}개</span><span style={{fontWeight:700,color:isOpen?"#fff":C.text,fontSize:14}}>{type.name}</span></div>
+                <div style={{display:"flex",alignItems:"center",gap:12}}><span style={{fontSize:12,color:isOpen?C.accentSoft:C.textLight}}>{done}/{type.count}</span><span style={{color:isOpen?C.accent:C.textLight,fontSize:18,transform:isOpen?"rotate(180deg)":"none",transition:"transform .2s"}}>▾</span></div>
+              </button>
+              {onToggleAll&&<div style={{display:"flex",gap:1}}>
+                <button onClick={()=>onToggleAll(type.id,true)} title="전체 체크" style={{padding:"10px 10px",background:C.success+"18",border:`1px solid ${C.success}44`,borderLeft:"none",cursor:"pointer",fontSize:11,color:C.success,fontWeight:700,whiteSpace:"nowrap"}}>전체✓</button>
+                <button onClick={()=>onToggleAll(type.id,false)} title="전체 해제" style={{padding:"10px 10px",background:"#f5f5f5",border:`1px solid ${C.border}`,borderLeft:"none",borderRadius:"0 10px 10px 0",cursor:"pointer",fontSize:11,color:C.textLight,fontWeight:700,whiteSpace:"nowrap"}}>해제</button>
+              </div>}
+            </div>
             {isOpen&&(
               <div style={{padding:"12px 14px",background:"#FAFBFE",display:"grid",gridTemplateColumns:isG?"repeat(auto-fill,minmax(108px,1fr))":"repeat(auto-fill,minmax(76px,1fr))",gap:6}}>
                 {Array.from({length:type.count},(_,i)=>{
@@ -989,12 +1350,12 @@ function ShareModal({studentId,studentName,onClose}) {
   );
 }
 
-function ReportView({student,onBack,onShare,classTeachers}) {
+function ReportView({student,onBack,onShare,classTeachers,hwTypes=HW_TYPES_DEFAULT,hwTotal=41}) {
   const info=student.info;
   const activeIds=allSubIds().filter(sid=>!isPassed(sid,info));
-  const hwStats=activeIds.map(sid=>({sid,name:subName(sid),done:calcHw(student.subjects[sid]),p:pct(calcHw(student.subjects[sid]),HW_TOTAL)}));
+  const hwStats=activeIds.map(sid=>({sid,name:subName(sid),done:calcHw(student.subjects[sid],hwTypes),p:pct(calcHw(student.subjects[sid],hwTypes),hwTotal)}));
   const totalDone=hwStats.reduce((s,h)=>s+h.done,0);
-  const totalPoss=HW_TOTAL*activeIds.length;
+  const totalPoss=hwTotal*activeIds.length;
   const att=calcAttend(student.attend||{});
   const attP=pct(att.out,att.total);
   const teacher=classTeachers?.[info.className];
@@ -1058,6 +1419,7 @@ export default function App() {
   const [shareModal,setShareModal]=useState(null);
   const [showSettings,setShowSettings]=useState(false);
   const [showStats,setShowStats]=useState(false);
+  const [showBatchPrint,setShowBatchPrint]=useState(false);
   const [importId,setImportId]=useState("");
   const [bulkLoading,setBulkLoading]=useState(false);
   const [showBulkDone,setShowBulkDone]=useState(false);
@@ -1070,6 +1432,8 @@ export default function App() {
   const [classSchedules,setClassSchedules]=useState(DEFAULT_CLASS_SCHEDULES);
   const [teacherNames,setTeacherNames]=useState(DEFAULT_TEACHER_NAMES);
   const [storedPw,setStoredPw]=useState(DEFAULT_PW);
+  const [hwTypes,setHwTypes]=useState(()=>lsGet("sj_hw_types",HW_TYPES_DEFAULT));
+  const hwTotal=useMemo(()=>hwTypes.reduce((s,t)=>s+t.count,0),[hwTypes]);
   // 다중선택
   const [selectMode,setSelectMode]=useState(false);
   const [selectedIds,setSelectedIds]=useState([]);
@@ -1081,6 +1445,17 @@ export default function App() {
     const t=lsGet("sj_class_teachers",null); if(t)setClassTeachers({...DEFAULT_TEACHERS_INIT,...t});
     const tn=lsGet("sj_teacher_names",null); if(tn)setTeacherNames(tn);
     const cs=lsGet("sj_class_schedules",null); if(cs)setClassSchedules(cs);
+    const hw=lsGet("sj_hw_types",null); if(hw)setHwTypes(hw);
+    (async()=>{
+      try{const v=await sbGetSetting("sj_hw_types");if(v){const p=JSON.parse(v);setHwTypes(p);lsSet("sj_hw_types",p);}}catch{}
+    })();
+    // Supabase에서도 로드 (가장 최신값)
+    (async()=>{
+      try{
+        const v=await sbGetSetting("sj_class_schedules");
+        if(v){const parsed=JSON.parse(v);setClassSchedules(parsed);lsSet("sj_class_schedules",parsed);}
+      }catch{}
+    })();
     const p=lsGet("sj_teacher_pw",null); if(p)setStoredPw(p);
     (async()=>{const v=await sbGetSetting("teacher_password");if(v){setStoredPw(v);lsSet("sj_teacher_pw",v);}})();
   },[]);
@@ -1098,11 +1473,18 @@ export default function App() {
   const updCounseling=(records)=>updSt(selectedId,s=>({...s,counseling:records}));
   const updMakeups=(records)=>updSt(selectedId,s=>({...s,makeups:records}));
   // 수강생의 수업 일정: 개인과외면 개인 설정, 아니면 반 공통 설정
-  const getStudentSchedule=(s)=>{
+  const INDIVIDUAL_CATS = ["개인과외"]; // 개별 일정 카테고리
+  const isIndividualCat = (cls) => INDIVIDUAL_CATS.includes(cls);
+  const getStudentSchedule = (s) => {
     if(!s) return null;
-    const cls=s.info.className;
-    if(cls==="개인과외") return s.info.classSchedule||{weekday:6,time:"09:00",startDate:"2026-04-04",holidays:[]};
-    return classSchedules[cls]||null;
+    const cls = s.info.className;
+    // 개인과외: 개인 일정 우선, 없으면 null
+    if(isIndividualCat(cls)) {
+      const ind = s.info.classSchedule;
+      return (ind && ind.startDate) ? ind : null;
+    }
+    // 일반 반: 반 일정
+    return classSchedules[cls] || null;
   };
   const setClassSchedule=(sched)=>updSt(selectedId,s=>({...s,info:{...s.info,classSchedule:sched}}));
   const setClassDateOverrides=(overrides)=>updSt(selectedId,s=>({...s,classDateOverrides:overrides}));
@@ -1143,10 +1525,20 @@ export default function App() {
   const warningStudents=useMemo(()=>students.filter(s=>{const a=calcAttend(s.attend||{});const attP=pct(a.out,20);const hwP=sessSummary(s);return hwP<20;}),[students]);
 
   if(!isLoggedIn) return <LoginScreen onLogin={mode=>{setIsLoggedIn(true);setIsReadOnly(mode==="readonly");}} storedPw={storedPw}/>;
+  if(showBatchPrint) return (
+    <BatchPrintView
+      students={students}
+      classTeachers={classTeachers}
+      hwTypes={hwTypes}
+      hwTotal={hwTotal}
+      onClose={()=>setShowBatchPrint(false)}
+    />
+  );
+
   if(view==="report"&&student) return (
     <div style={{minHeight:"100vh",background:C.bg,padding:"24px 16px",fontFamily:"'Noto Sans KR',sans-serif"}}>
       {shareModal&&<ShareModal studentId={shareModal.id} studentName={shareModal.name} onClose={()=>setShareModal(null)}/>}
-      <ReportView student={student} classTeachers={classTeachers} onBack={()=>setView("detail")} onShare={()=>setShareModal({id:student.id,name:student.info.name})}/>
+      <ReportView student={student} classTeachers={classTeachers} hwTypes={hwTypes} hwTotal={hwTotal} onBack={()=>setView("detail")} onShare={()=>setShareModal({id:student.id,name:student.info.name})}/>
     </div>
   );
   if(loadStatus==="loading") return (
@@ -1159,7 +1551,11 @@ export default function App() {
 
   return (
     <div style={{minHeight:"100vh",background:C.bg,fontFamily:"'Noto Sans KR',sans-serif"}}>
-      {showSettings&&!isReadOnly&&<SettingsModal students={students} setStudents={setStudents} storedPw={storedPw} onPwChange={pw=>{setStoredPw(pw);lsSet("sj_teacher_pw",pw);}} customClasses={customClasses} setCustomClasses={setCustomClasses} classTeachers={classTeachers} setClassTeachers={t=>{setClassTeachers(t);lsSet("sj_class_teachers",t);}} teacherNames={teacherNames} setTeacherNames={t=>{setTeacherNames(t);lsSet("sj_teacher_names",t);}} classSchedules={classSchedules} setClassSchedules={t=>{setClassSchedules(t);lsSet("sj_class_schedules",t);}} allCls={allClasses} onClose={()=>setShowSettings(false)}/>}
+      {showSettings&&!isReadOnly&&<SettingsModal students={students} setStudents={setStudents} storedPw={storedPw} onPwChange={pw=>{setStoredPw(pw);lsSet("sj_teacher_pw",pw);}} customClasses={customClasses} setCustomClasses={setCustomClasses} classTeachers={classTeachers} setClassTeachers={t=>{setClassTeachers(t);lsSet("sj_class_teachers",t);}} teacherNames={teacherNames} setTeacherNames={t=>{setTeacherNames(t);lsSet("sj_teacher_names",t);}} hwTypes={hwTypes} setHwTypes={t=>{setHwTypes(t);lsSet("sj_hw_types",t);sbSetSetting("sj_hw_types",JSON.stringify(t)).catch(()=>{});}} classSchedules={classSchedules} setClassSchedules={t=>{
+      setClassSchedules(t);
+      lsSet("sj_class_schedules",t);
+      sbSetSetting("sj_class_schedules",JSON.stringify(t)).catch(()=>{});
+    }} allCls={allClasses} onClose={()=>setShowSettings(false)}/>}
       {shareModal&&<ShareModal studentId={shareModal.id} studentName={shareModal.name} onClose={()=>setShareModal(null)}/>}
       {showBulkMove&&<BulkMoveModal selectedIds={selectedIds} students={students} allClasses={allClasses} onMove={bulkMove} onClose={()=>setShowBulkMove(false)}/>}
 
@@ -1172,6 +1568,7 @@ export default function App() {
           </button>
           <div style={{flex:1}}/>
           <div style={{fontSize:11,fontWeight:600,color:saveStatus==="saved"?C.success:saveStatus==="saving"?"#7ab0e8":saveStatus==="error"?C.danger:"transparent",whiteSpace:"nowrap"}}>{saveStatus==="saved"?"✓ 저장됨":saveStatus==="saving"?"저장 중…":saveStatus==="error"?"⚠️ 오류":""}</div>
+          {!isReadOnly&&<button onClick={()=>setShowBatchPrint(true)} style={{background:"transparent",border:`1px solid #344060`,borderRadius:8,padding:"5px 10px",color:"#a0b0cc",cursor:"pointer",fontSize:12}}>🖨️</button>}
           {!isReadOnly&&<button onClick={()=>setShowSettings(true)} style={{background:"transparent",border:`1px solid #344060`,borderRadius:8,padding:"5px 10px",color:"#a0b0cc",cursor:"pointer",fontSize:12}}>⚙️</button>}
           {isReadOnly&&<Bdg color={C.warn}>읽기 전용</Bdg>}
           <button onClick={()=>{setIsLoggedIn(false);setIsReadOnly(false);}} style={{background:"transparent",border:`1px solid #344060`,borderRadius:8,padding:"5px 10px",color:"#a0b0cc",cursor:"pointer",fontSize:11}}>{isReadOnly?"로그인":"로그아웃"}</button>
@@ -1246,7 +1643,7 @@ export default function App() {
 
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(230px,1fr))",gap:14}}>
               {filteredStudents.map(s=>{
-                const overall=sessSummary(s); const teacher=classTeachers[s.info.className];
+                const overall=sessSummary(s,hwTypes,hwTotal); const teacher=classTeachers[s.info.className];
                 const isWarning=overall<20;
                 const isSelected=selectedIds.includes(s.id);
                 return (
@@ -1319,43 +1716,28 @@ export default function App() {
                 {(()=>{
                   const sched = getStudentSchedule(student);
                   const dates = sched ? genClassDates(sched) : [];
-                  const isIndividual = student.info.className==="개인과외";
+                  const isIndividual = isIndividualCat(student.info.className);
                   return (
                     <div>
                       {/* 개인과외: 개인 일정 설정 */}
-                      {isIndividual&&!isReadOnly&&(
-                        <div style={{background:C.card,borderRadius:14,padding:20,border:`1.5px solid ${C.accent}40`,marginBottom:16}}>
-                          <SecT>⚙️ 개인 수업 일정 설정</SecT>
-                          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:12,marginBottom:12}}>
-                            <div>
-                              <label style={{fontSize:11,fontWeight:700,color:C.textMid,display:"block",marginBottom:6}}>수업 요일</label>
-                              <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
-                                {WEEKDAY_NAMES.map((d,i)=>(
-                                  <button key={i} onClick={()=>updSt(selectedId,s=>({...s,info:{...s.info,classSchedule:{...(s.info.classSchedule||{}),weekday:i}}}))} style={{padding:"4px 8px",borderRadius:6,border:`1.5px solid ${(student.info.classSchedule?.weekday??6)===i?C.blue:C.border}`,background:(student.info.classSchedule?.weekday??6)===i?C.blue:C.card,color:(student.info.classSchedule?.weekday??6)===i?"#fff":C.textMid,fontWeight:700,cursor:"pointer",fontSize:11}}>{d}</button>
-                                ))}
-                              </div>
-                            </div>
-                            <div>
-                              <label style={{fontSize:11,fontWeight:700,color:C.textMid,display:"block",marginBottom:6}}>수업 시간</label>
-                              <input type="time" value={student.info.classSchedule?.time||"09:00"} onChange={e=>updSt(selectedId,s=>({...s,info:{...s.info,classSchedule:{...(s.info.classSchedule||{}),time:e.target.value}}}))} style={{padding:"7px 12px",borderRadius:8,border:`1.5px solid ${C.border}`,fontSize:12,outline:"none",fontWeight:700,color:C.navy}}/>
-                            </div>
-                            <div>
-                              <label style={{fontSize:11,fontWeight:700,color:C.textMid,display:"block",marginBottom:6}}>첫 수업 날짜</label>
-                              <input type="date" value={student.info.classSchedule?.startDate||"2026-04-04"} min="2026-04-01" max="2026-09-12" onChange={e=>updSt(selectedId,s=>({...s,info:{...s.info,classSchedule:{...(s.info.classSchedule||{}),startDate:e.target.value}}}))} style={{padding:"7px 12px",borderRadius:8,border:`1.5px solid ${C.border}`,fontSize:12,outline:"none",color:C.navy}}/>
-                            </div>
-                          </div>
-                        </div>
+                      {isIndividual&&(
+                        <IndividualSchedulePanel
+                          student={student}
+                          onUpdate={(key,val)=>updSt(selectedId,s=>({...s,info:{...s.info,classSchedule:{...(s.info.classSchedule||{weekday:6,time:"09:00",startDate:"2026-04-04",holidays:[]}),[key]:val}}}))}
+                          readOnly={isReadOnly}
+                        />
                       )}
                       {/* 반 일정 없으면 안내 */}
-                      {!isIndividual&&!sched&&!isReadOnly&&(
-                        <div style={{background:"#FEF9EC",border:`1px solid ${C.accent}44`,borderRadius:12,padding:"12px 16px",marginBottom:16,fontSize:12,color:C.warn,fontWeight:700}}>
-                          ⚠️ {student.info.className} 수업 일정이 없어요. ⚙️ 설정 → 📅 수업 일정에서 먼저 설정해주세요.
+                      {!isIndividual&&!sched&&(
+                        <div style={{background:"#FEF9EC",border:`1px solid ${C.accent}44`,borderRadius:12,padding:"12px 16px",marginBottom:16}}>
+                          <div style={{fontSize:12,color:C.warn,fontWeight:800,marginBottom:4}}>⚠️ {student.info.className} 수업 일정이 아직 없어요</div>
+                          {!isReadOnly&&<div style={{fontSize:11,color:C.textMid}}>⚙️ 설정 → 📅 수업 일정 탭에서 요일/첫수업/휴강 설정 후 저장하면 여기에 자동으로 반영돼요</div>}
                         </div>
                       )}
                       {/* 출석 리스트 */}
                       <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`,marginBottom:16}}>
                         <SecT>📅 출석 현황 (1주차 ~ 시험날) {sched&&<span style={{fontSize:11,color:C.textLight,fontWeight:400}}>{WEEKDAY_NAMES[sched.weekday??6]}요일 {sched.time||""} · 총 {dates.length}회</span>}</SecT>
-                        <AttendList classDates={[...dates, ...(dates.includes(EXAM_DATE)?[]:[EXAM_DATE])]} attend={student.attend||{}} onAttendChange={isReadOnly?()=>{}:(att)=>updSt(selectedId,s=>({...s,attend:att}))} readOnly={isReadOnly}/>
+                        <AttendList classDates={[...dates.filter(d=>d!==EXAM_DATE), EXAM_DATE]} attend={student.attend||{}} onAttendChange={isReadOnly?()=>{}:(att)=>updSt(selectedId,s=>({...s,attend:att}))} readOnly={isReadOnly}/>
                       </div>
                       {/* 청강/보강 */}
                       <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`,marginBottom:16}}>
@@ -1382,7 +1764,18 @@ export default function App() {
                             <div style={{flex:1}}><div style={{fontWeight:700,fontSize:14,color:C.navy,marginBottom:6}}>{subName(activeSub)} — 숙제 달성률</div><PBar value={pct(hwDone,HW_TOTAL)} color={hwDone>=30?C.success:hwDone>=15?C.warn:C.blue} h={10}/><div style={{marginTop:4,fontSize:12,color:C.textMid}}>{hwDone}/{HW_TOTAL} 문제 완료</div></div>
                           </div>
                           <div style={{display:"flex",flexDirection:"column",gap:20}}>
-                            <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}><SecT>📝 숙제 이행률 (총 {HW_TOTAL}문제)</SecT><HwAcc subjectId={activeSub} subjectData={curSubData} onToggle={isReadOnly?()=>{}:toggleHw}/></div>
+                            <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}><SecT>📝 숙제 이행률 (총 {hwTotal}문제)</SecT><HwAcc subjectId={activeSub} subjectData={curSubData}
+  hwTypes={hwTypes}
+  onToggle={isReadOnly?()=>{}:toggleHw}
+  onToggleAll={isReadOnly?null:(typeId,checked)=>{
+    const type=hwTypes.find(t=>t.id===typeId);
+    if(!type)return;
+    updSub(activeSub,sd=>{
+      const newHw={...sd.hw,[typeId]:Object.fromEntries(Array.from({length:type.count},(_,i)=>[i,checked]))};
+      return {...sd,hw:newHw};
+    });
+  }}
+/></div>
                             <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}><SecT>🎯 시험 성적</SecT><ExamSec subjectData={curSubData} onChange={isReadOnly?()=>{}:(data)=>setSubData(activeSub,data)}/></div>
                             <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}>
                               <SecT>✍️ 담당 건축사 종합평가</SecT>
