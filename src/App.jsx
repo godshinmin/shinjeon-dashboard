@@ -83,9 +83,249 @@ const Overlay = ({onClose,children,maxW=490}) => (<div style={{position:"fixed",
 const OHead = ({title,onClose}) => (<div style={{background:C.navy,borderRadius:"20px 20px 0 0",padding:"16px 24px",display:"flex",alignItems:"center",justifyContent:"space-between"}}><div style={{fontSize:15,fontWeight:900,color:"#fff"}}>{title}</div><button onClick={onClose} style={{background:"#ffffff22",border:"none",borderRadius:7,color:"#fff",padding:"4px 12px",cursor:"pointer",fontWeight:700}}>닫기</button></div>);
 
 function CountDown() {
-  const [rem,setRem]=useState({d:0,h:0,m:0,past:false});
-  useEffect(()=>{ const calc=()=>{ const diff=new Date("2026-09-12T09:00:00")-new Date(); if(diff<=0){setRem({d:0,h:0,m:0,past:true});return;} setRem({d:Math.floor(diff/86400000),h:Math.floor((diff%86400000)/3600000),m:Math.floor((diff%3600000)/60000),past:false}); }; calc(); const t=setInterval(calc,30000); return()=>clearInterval(t); },[]);
-  return (<div style={{background:`linear-gradient(135deg,${C.navy},#0D2550)`,borderRadius:16,padding:"20px 24px",marginBottom:20,display:"flex",alignItems:"center",gap:20,flexWrap:"wrap"}}><div><div style={{fontSize:10,color:"#8ab0d0",letterSpacing:2,fontWeight:700,marginBottom:4}}>2026 건축사 시험까지</div>{rem.past?<div style={{fontSize:20,fontWeight:900,color:C.accent}}>🎉 시험일이 지났습니다!</div>:<div style={{display:"flex",alignItems:"baseline",gap:6}}><span style={{fontSize:52,fontWeight:900,color:C.accent,lineHeight:1}}>{rem.d}</span><span style={{fontSize:16,color:"#b0c8e8",fontWeight:700}}>일</span><span style={{fontSize:28,fontWeight:800,color:"#b0c8e8"}}>{String(rem.h).padStart(2,"0")}:{String(rem.m).padStart(2,"0")}</span></div>}</div><div style={{flex:1,textAlign:"right"}}><div style={{fontSize:11,color:"#6880a0"}}>시험일</div><div style={{fontSize:17,fontWeight:800,color:"#fff"}}>2026년 9월 12일(토)</div></div></div>);
+  const [rem,setRem]=useState({d:0,h:0,m:0,s:0,past:false,total:0});
+  useEffect(()=>{
+    const exam=new Date("2026-09-12T09:00:00");
+    const calc=()=>{
+      const diff=exam-new Date();
+      if(diff<=0){setRem({d:0,h:0,m:0,s:0,past:true,total:0});return;}
+      setRem({d:Math.floor(diff/86400000),h:Math.floor((diff%86400000)/3600000),m:Math.floor((diff%3600000)/60000),s:Math.floor((diff%60000)/1000),past:false,total:diff});
+    };
+    calc(); const t=setInterval(calc,1000); return()=>clearInterval(t);
+  },[]);
+  const totalDays=Math.ceil((new Date("2026-09-12T09:00:00")-new Date("2026-04-01"))/86400000);
+  const remDays=rem.d+(rem.past?0:1);
+  const prog=Math.max(0,Math.min(100,Math.round((1-remDays/totalDays)*100)));
+  return (
+    <div style={{background:`linear-gradient(135deg,${C.navy},#071525)`,borderRadius:18,padding:"22px 28px",marginBottom:20,overflow:"hidden",position:"relative"}}>
+      <div style={{position:"absolute",inset:0,background:`linear-gradient(90deg,${C.blue}22 ${prog}%,transparent ${prog}%)`,pointerEvents:"none"}}/>
+      {rem.past?(
+        <div style={{textAlign:"center",padding:"16px 0"}}>
+          <div style={{fontSize:32,fontWeight:900,color:C.accent}}>🎉 시험 완료!</div>
+          <div style={{fontSize:14,color:"#8ab0d0",marginTop:4}}>2026 건축사 자격시험</div>
+        </div>
+      ):(
+        <div style={{display:"flex",alignItems:"center",gap:24,flexWrap:"wrap"}}>
+          <div>
+            <div style={{fontSize:10,color:"#6880a0",letterSpacing:3,fontWeight:700,marginBottom:6}}>2026 건축사 자격시험</div>
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
+              <div style={{background:"#ffffff12",borderRadius:10,padding:"4px 14px",textAlign:"center"}}>
+                <div style={{fontSize:42,fontWeight:900,color:C.accent,lineHeight:1.1}}>D-{rem.d}</div>
+                <div style={{fontSize:9,color:"#8ab0d0",letterSpacing:1,marginTop:2}}>일</div>
+              </div>
+              <div style={{fontSize:22,color:"#344060",fontWeight:300}}>|</div>
+              <div style={{display:"flex",gap:6}}>
+                {[[rem.h,"시간"],[rem.m,"분"],[rem.s,"초"]].map(([v,lbl])=>(
+                  <div key={lbl} style={{background:"#ffffff10",borderRadius:8,padding:"6px 10px",textAlign:"center",minWidth:44}}>
+                    <div style={{fontSize:20,fontWeight:800,color:"#b0c8e8",lineHeight:1}}>{String(v).padStart(2,"0")}</div>
+                    <div style={{fontSize:8,color:"#6880a0",marginTop:2}}>{lbl}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div style={{height:4,background:"#ffffff12",borderRadius:99,overflow:"hidden",width:260}}>
+              <div style={{width:`${prog}%`,height:"100%",background:`linear-gradient(90deg,${C.blue},${C.accent})`,borderRadius:99,transition:"width 1s"}}/>
+            </div>
+            <div style={{fontSize:10,color:"#6880a0",marginTop:4}}>학습 진행률 {prog}% (4.1 ~ 9.12)</div>
+          </div>
+          <div style={{flex:1,textAlign:"right"}}>
+            <div style={{fontSize:11,color:"#6880a0",marginBottom:4}}>시험일</div>
+            <div style={{fontSize:18,fontWeight:800,color:"#fff"}}>2026년 9월 12일 토요일</div>
+            <div style={{fontSize:12,color:"#6880a0",marginTop:2}}>오전 9:00 시작</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────
+// 반별 출석 체크 뷰
+// ─────────────────────────────────────────────────────────
+function ClassAttendView({students, classSchedules, onAttendChange}) {
+  const [selCls, setSelCls] = useState("");
+  const [selWeekIdx, setSelWeekIdx] = useState(0);
+
+  const classNames = [...new Set(students.map(s=>s.info.className))].sort((a,b)=>a.localeCompare(b,"ko"));
+  const clsStudents = students.filter(s=>s.info.className===selCls);
+  const sched = classSchedules[selCls];
+  const classDates = sched ? genClassDates(sched) : [];
+  // 주차 목록 (EXAM_DATE 제외)
+  const weeks = classDates.filter(d=>d!==EXAM_DATE);
+
+  const selDate = weeks[selWeekIdx] || "";
+  const sCol = s => s==="출석"?C.success:s==="결석"?C.danger:s==="지각"?C.warn:C.border;
+  const nextS = s => s==="출석"?"결석":s==="결석"?"지각":s==="지각"?"":"출석";
+
+  const toggle = (studentId, date) => {
+    const s = students.find(x=>x.id===studentId);
+    if(!s) return;
+    const cur = s.attend?.[date]||"";
+    const next = nextS(cur);
+    const newAttend = {...s.attend};
+    if(next==="") delete newAttend[date]; else newAttend[date]=next;
+    onAttendChange(studentId, newAttend);
+  };
+
+  const bulkSet = (status) => {
+    clsStudents.forEach(s => {
+      const newAttend = {...s.attend};
+      if(status==="") delete newAttend[selDate]; else newAttend[selDate]=status;
+      onAttendChange(s.id, newAttend);
+    });
+  };
+
+  return (
+    <div>
+      {/* 반 선택 */}
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:12,fontWeight:700,color:C.textMid,marginBottom:6}}>반 선택</div>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+          {classNames.map(cls=>(
+            <button key={cls} onClick={()=>{setSelCls(cls);setSelWeekIdx(0);}}
+              style={{padding:"6px 12px",borderRadius:8,border:`1.5px solid ${selCls===cls?C.blue:C.border}`,background:selCls===cls?C.blue:C.card,color:selCls===cls?"#fff":C.textMid,fontWeight:selCls===cls?700:400,cursor:"pointer",fontSize:12}}>
+              {cls}<span style={{fontSize:10,opacity:.7,marginLeft:4}}>{students.filter(s=>s.info.className===cls).length}명</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {selCls&&!sched&&<div style={{background:"#FEF9EC",borderRadius:10,padding:"12px 16px",fontSize:12,color:C.warn,fontWeight:700}}>⚠️ {selCls} 수업 일정이 없어요. ⚙️ 설정 → 📅 수업 일정에서 먼저 설정해주세요.</div>}
+
+      {selCls&&sched&&weeks.length===0&&<div style={{textAlign:"center",padding:"24px 0",color:C.textLight,fontSize:13}}>생성된 수업일이 없어요</div>}
+
+      {selCls&&sched&&weeks.length>0&&(
+        <div>
+          {/* 주차 선택 */}
+          <div style={{marginBottom:14}}>
+            <div style={{fontSize:12,fontWeight:700,color:C.textMid,marginBottom:6}}>주차 선택</div>
+            <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+              {weeks.map((date,idx)=>(
+                <button key={date} onClick={()=>setSelWeekIdx(idx)}
+                  style={{padding:"5px 10px",borderRadius:7,border:`1.5px solid ${selWeekIdx===idx?C.accent:C.border}`,background:selWeekIdx===idx?C.accent:C.card,color:selWeekIdx===idx?C.navy:C.textMid,fontWeight:selWeekIdx===idx?800:400,cursor:"pointer",fontSize:11}}>
+                  {idx+1}주차<span style={{fontSize:9,display:"block",opacity:.7}}>{date}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 선택된 주차 정보 */}
+          <div style={{background:C.navyMid,borderRadius:10,padding:"10px 16px",marginBottom:12,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
+            <div>
+              <div style={{fontSize:11,color:"#8ab0d0"}}>선택된 수업일</div>
+              <div style={{fontSize:16,fontWeight:800,color:C.accent}}>{selWeekIdx+1}주차 — {selDate} ({dayKr(selDate)})</div>
+            </div>
+            <div style={{flex:1}}/>
+            <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+              {[["전체 출석","출석",C.success],["전체 결석","결석",C.danger],["전체 지각","지각",C.warn],["초기화","",C.textLight]].map(([lbl,st,col])=>(
+                <button key={lbl} onClick={()=>bulkSet(st)} style={{padding:"5px 11px",borderRadius:7,border:`1px solid ${col}55`,background:col+"18",color:col,cursor:"pointer",fontSize:11,fontWeight:700}}>{lbl}</button>
+              ))}
+            </div>
+          </div>
+
+          {/* 학생 출석 리스트 */}
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:8}}>
+            {clsStudents.map(s=>{
+              const status = s.attend?.[selDate]||"";
+              const sc = sCol(status);
+              return (
+                <button key={s.id} onClick={()=>toggle(s.id, selDate)}
+                  style={{display:"flex",alignItems:"center",gap:10,padding:"12px 16px",borderRadius:11,border:`2px solid ${status?sc:C.border}`,background:status?sc+"14":C.card,cursor:"pointer",transition:"all .15s",textAlign:"left"}}>
+                  <div style={{width:32,height:32,borderRadius:8,background:status?sc+"22":C.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,flexShrink:0}}>👤</div>
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:13,fontWeight:700,color:C.text}}>{s.info.name}</div>
+                    <div style={{fontSize:11,color:status?sc:C.textLight,fontWeight:status?700:400}}>{status||"미체크"}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 이번 주차 통계 */}
+          {selDate&&(()=>{
+            const vals=clsStudents.map(s=>s.attend?.[selDate]||"");
+            const out=vals.filter(s=>s==="출석").length, absent=vals.filter(s=>s==="결석").length, late=vals.filter(s=>s==="지각").length, nocheck=vals.filter(s=>s==="").length;
+            return(
+              <div style={{display:"flex",gap:8,marginTop:14,flexWrap:"wrap"}}>
+                {[["출석",out,C.success],["결석",absent,C.danger],["지각",late,C.warn],["미체크",nocheck,C.textLight]].map(([l,n,col])=>(
+                  <div key={l} style={{background:col+"12",borderRadius:8,padding:"6px 14px",border:`1px solid ${col}44`}}><span style={{fontSize:11,color:col,fontWeight:700}}>{l} {n}명</span></div>
+                ))}
+              </div>
+            );
+          })()}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────
+// 숙제 문제 유형별 뷰 (전 과목 한번에)
+// ─────────────────────────────────────────────────────────
+function HwTypeView({student, hwTypes, onToggle}) {
+  const [selType, setSelType] = useState(hwTypes[0]?.id||"");
+  const activeSubIds = allSubIds().filter(sid=>!isPassed(sid,student.info));
+  const type = hwTypes.find(t=>t.id===selType);
+  const isG = selType==="기출";
+
+  if(!type) return null;
+
+  return (
+    <div>
+      {/* 문제 유형 탭 */}
+      <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
+        {hwTypes.map(t=>{
+          const totalDone = activeSubIds.reduce((acc,sid)=>{
+            let n=0; for(let i=0;i<t.count;i++) if(student.subjects[sid]?.hw?.[t.id]?.[i]) n++;
+            return acc+n;
+          },0);
+          const totalMax = t.count * activeSubIds.length;
+          const p = pct(totalDone, totalMax);
+          return(
+            <button key={t.id} onClick={()=>setSelType(t.id)}
+              style={{padding:"8px 14px",borderRadius:10,border:`1.5px solid ${selType===t.id?C.blue:C.border}`,background:selType===t.id?C.blue:C.card,color:selType===t.id?"#fff":C.textMid,fontWeight:selType===t.id?800:400,cursor:"pointer",fontSize:12,textAlign:"left"}}>
+              <div>{t.name}</div>
+              <div style={{fontSize:10,opacity:.8,marginTop:2}}>{totalDone}/{totalMax} ({p}%)</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 선택된 유형의 전 과목 문제 */}
+      <div style={{display:"flex",flexDirection:"column",gap:14}}>
+        {activeSubIds.map(sid=>{
+          const done = Array.from({length:type.count},(_,i)=>student.subjects[sid]?.hw?.[type.id]?.[i]).filter(Boolean).length;
+          return(
+            <div key={sid} style={{background:C.card,borderRadius:12,border:`1px solid ${C.border}`,overflow:"hidden"}}>
+              <div style={{background:C.navyMid,padding:"10px 16px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                <span style={{fontWeight:800,color:"#fff",fontSize:14}}>{subName(sid)}</span>
+                <div style={{display:"flex",alignItems:"center",gap:10}}>
+                  <span style={{fontSize:12,color:C.accentSoft}}>{done}/{type.count}</span>
+                  {onToggle&&<div style={{display:"flex",gap:4}}>
+                    <button onClick={()=>{for(let i=0;i<type.count;i++)if(!student.subjects[sid]?.hw?.[type.id]?.[i])onToggle(sid,type.id,i);}} style={{padding:"3px 9px",background:C.success+"22",border:`1px solid ${C.success}44`,borderRadius:6,cursor:"pointer",fontSize:10,color:C.success,fontWeight:700}}>전체✓</button>
+                    <button onClick={()=>{for(let i=0;i<type.count;i++)if(student.subjects[sid]?.hw?.[type.id]?.[i])onToggle(sid,type.id,i);}} style={{padding:"3px 9px",background:"#f5f5f5",border:`1px solid ${C.border}`,borderRadius:6,cursor:"pointer",fontSize:10,color:C.textLight,fontWeight:700}}>해제</button>
+                  </div>}
+                </div>
+              </div>
+              <div style={{padding:"12px 14px",display:"grid",gridTemplateColumns:isG?"repeat(auto-fill,minmax(110px,1fr))":"repeat(auto-fill,minmax(72px,1fr))",gap:5}}>
+                {Array.from({length:type.count},(_,i)=>{
+                  const checked=!!student.subjects[sid]?.hw?.[type.id]?.[i];
+                  const label=isG?(GICHUL[i]||`${i+1}번`):`${i+1}번`;
+                  return(
+                    <button key={i} onClick={()=>onToggle&&onToggle(sid,type.id,i)}
+                      style={{padding:"8px 6px",borderRadius:8,border:`2px solid ${checked?C.blue:C.border}`,background:checked?C.blue:C.bg,cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,transition:"all .15s"}}>
+                      <span style={{fontSize:13}}>{checked?"✓":"○"}</span>
+                      <span style={{fontSize:9,fontWeight:700,color:checked?"#fff":C.textMid,whiteSpace:"nowrap",textAlign:"center",lineHeight:1.3}}>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function AttendList({classDates=[],attend={},onAttendChange,readOnly}) {
@@ -580,6 +820,7 @@ export default function App() {
   const [showBulkMove,setShowBulkMove]=useState(false);
   const [bulkMoveCls,setBulkMoveCls]=useState("");
   const [showStats,setShowStats]=useState(false);
+  const [showClassAttend,setShowClassAttend]=useState(false);
   const [bulkLoading,setBulkLoading]=useState(false);
   const [importId,setImportId]=useState("");
   const [customClasses,setCustomClasses]=useState([]);
@@ -682,8 +923,19 @@ export default function App() {
             <CountDown/>
             <div style={{marginBottom:14}}><div style={{fontSize:22,fontWeight:900,color:C.navy}}>수강생 관리</div><div style={{fontSize:13,color:C.textMid,marginTop:2}}>총 {students.length}명</div></div>
             {loadStatus==="error"&&<div style={{background:"#FEF2F2",border:`1px solid ${C.danger}`,borderRadius:10,padding:"12px 16px",marginBottom:14,fontSize:13,color:C.danger}}>⚠️ DB 연결 오류</div>}
+            {showClassAttend&&(
+              <div style={{background:C.card,borderRadius:14,padding:24,border:`1.5px solid ${C.blue}44`,marginBottom:16}}>
+                <div style={{fontSize:15,fontWeight:800,color:C.navy,marginBottom:14}}>📋 반별 출석 체크</div>
+                <ClassAttendView
+                  students={students}
+                  classSchedules={classSchedules}
+                  onAttendChange={(studentId,newAttend)=>updSt(studentId,s=>({...s,attend:newAttend}))}
+                />
+              </div>
+            )}
             <div style={{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap",alignItems:"center"}}>
               <button onClick={()=>setShowStats(p=>!p)} style={{background:showStats?C.navy:C.card,border:`1.5px solid ${C.border}`,borderRadius:9,padding:"8px 14px",fontWeight:700,cursor:"pointer",fontSize:12,color:showStats?"#fff":C.textMid}}>{showStats?"✕ 통계":"📊 통계"}</button>
+              <button onClick={()=>setShowClassAttend(p=>!p)} style={{background:showClassAttend?C.blue:C.card,border:`1.5px solid ${showClassAttend?C.blue:C.border}`,borderRadius:9,padding:"8px 14px",fontWeight:700,cursor:"pointer",fontSize:12,color:showClassAttend?"#fff":C.textMid}}>{showClassAttend?"✕ 출석 닫기":"📋 반별 출석체크"}</button>
               {!isReadOnly&&<>
                 <button onClick={()=>{setSelectMode(p=>{if(p)setSelectedIds([]);return!p;});}} style={{background:selectMode?C.accent:C.card,border:`1.5px solid ${selectMode?C.accent:C.border}`,borderRadius:9,padding:"8px 14px",fontWeight:700,cursor:"pointer",fontSize:12,color:selectMode?C.navy:C.textMid}}>{selectMode?"✕ 선택 취소":"☑️ 선택"}</button>
                 {selectMode&&selectedIds.length>0&&<><button onClick={()=>setShowBulkMove(true)} style={{background:C.blue,color:"#fff",border:"none",borderRadius:9,padding:"8px 14px",fontWeight:700,cursor:"pointer",fontSize:12}}>{selectedIds.length}명 반 이동</button><button onClick={()=>{selectedIds.forEach(id=>delStudent(id));setSelectedIds([]);setSelectMode(false);}} style={{background:C.danger,color:"#fff",border:"none",borderRadius:9,padding:"8px 14px",fontWeight:700,cursor:"pointer",fontSize:12}}>삭제</button></>}
@@ -789,7 +1041,23 @@ export default function App() {
                           <div style={{flex:1}}><div style={{fontWeight:700,fontSize:14,color:C.navy,marginBottom:5}}>{subName(activeSub)} 숙제</div><PBar value={pct(hwDone,hwTotal)} color={hwDone>=hwTotal*.7?C.success:hwDone>=hwTotal*.4?C.warn:C.blue} h={10}/><div style={{marginTop:3,fontSize:12,color:C.textMid}}>{hwDone}/{hwTotal}문제</div></div>
                         </div>
                         <div style={{display:"flex",flexDirection:"column",gap:16}}>
-                          <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}><SecT>📝 숙제 이행률 (총 {hwTotal}문제)</SecT><HwAcc subjectId={activeSub} subjectData={curSubData} hwTypes={hwTypes} onToggle={isReadOnly?null:toggleHw} onToggleAll={isReadOnly?null:(typeId,checked)=>toggleHwAll(activeSub,typeId,checked)}/></div>
+                          {(()=>{
+                            const [hwMode,setHwMode]=useState("subject");
+                            return(
+                              <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}>
+                                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,flexWrap:"wrap",gap:8}}>
+                                  <SecT>📝 숙제 이행률 (총 {hwTotal}문제)</SecT>
+                                  <div style={{display:"flex",gap:5}}>
+                                    {[["subject","과목별"],["type","문제 유형별"]].map(([k,l])=>(
+                                      <button key={k} onClick={()=>setHwMode(k)} style={{padding:"5px 12px",borderRadius:8,border:`1.5px solid ${hwMode===k?C.blue:C.border}`,background:hwMode===k?C.blue:C.card,color:hwMode===k?"#fff":C.textMid,fontWeight:hwMode===k?700:400,cursor:"pointer",fontSize:11}}>{l}</button>
+                                    ))}
+                                  </div>
+                                </div>
+                                {hwMode==="subject"&&<HwAcc subjectId={activeSub} subjectData={curSubData} hwTypes={hwTypes} onToggle={isReadOnly?null:toggleHw} onToggleAll={isReadOnly?null:(typeId,checked)=>toggleHwAll(activeSub,typeId,checked)}/>}
+                                {hwMode==="type"&&<HwTypeView student={student} hwTypes={hwTypes} onToggle={isReadOnly?null:toggleHw}/>}
+                              </div>
+                            );
+                          })()}
                           <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}>
                             <SecT>🎯 시험 성적</SecT>
                             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:16}}>
