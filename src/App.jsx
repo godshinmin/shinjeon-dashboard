@@ -40,7 +40,7 @@ const allSubIds = () => SESSIONS.flatMap(s=>s.subs.map(sub=>sub.id));
 const subName   = sid => SESSIONS.flatMap(s=>s.subs).find(s=>s.id===sid)?.name||sid;
 const isPassed  = (subId,info) => SESSIONS.some(sess=>(info?.passedSessions||[]).includes(sess.id)&&sess.subs.some(s=>s.id===subId));
 const calcHw = (sd,hwTypes) => { const types=hwTypes||HW_DEFAULT; let n=0; types.forEach(t=>{ for(let i=0;i<t.count;i++) if(sd?.hw?.[t.id]?.[i]) n++; }); return n; };
-const calcAttend = att => { let out=0,absent=0,late=0; Object.entries(att||{}).forEach(([,s])=>{ if(s==="출석")out++; else if(s==="결석")absent++; else if(s==="지각")late++; }); return {out,absent,late,total:out+absent+late}; };
+const calcAttend = att => { let out=0,absent=0,late=0,early=0,makeup=0; Object.entries(att||{}).forEach(([,s])=>{ if(s==="출석")out++; else if(s==="결석")absent++; else if(s==="지각")late++; else if(s==="조퇴")early++; else if(s==="보강")makeup++; }); return {out,absent,late,early,makeup,total:out+absent+late+early+makeup}; };
 const genClassDates = (sched) => { if(!sched?.startDate) return []; const dates=[]; const start=new Date(sched.startDate),end=new Date(EXAM_DATE),wd=sched.weekday??6,holidays=new Set(sched.holidays||[]); const d=new Date(start); while(d<=end){ if(d.getDay()===wd){ const ds=d.toISOString().slice(0,10); if(!holidays.has(ds)) dates.push(ds); } d.setDate(d.getDate()+1); } return dates; };
 const makeSubData = () => ({hw:{},mid:{plan:"",work:"",rank:""},final:{plan:"",work:"",rank:""},comment:""});
 const makeStudent = (id,name="새 수강생") => ({ id:String(id), info:{className:"A반",name,birthYear:"",isPreArch:false,isWorking:false,passedSessions:[],goal:"",quickMemo:"",classSchedule:{weekday:6,time:"09:00",startDate:"2026-04-04",holidays:[]}}, attend:{}, subjects:Object.fromEntries(allSubIds().map(sid=>[sid,makeSubData()])), counseling:[], makeups:[] });
@@ -154,8 +154,8 @@ function ClassAttendView({students, classSchedules, onAttendChange}) {
   const weeks = classDates.filter(d=>d!==EXAM_DATE);
 
   const selDate = weeks[selWeekIdx] || "";
-  const sCol = s => s==="출석"?C.success:s==="결석"?C.danger:s==="지각"?C.warn:C.border;
-  const nextS = s => s==="출석"?"결석":s==="결석"?"지각":s==="지각"?"":"출석";
+  const sCol = s => s==="출석"?C.success:s==="결석"?C.danger:s==="지각"?C.warn:s==="조퇴"?"#7C3AED":s==="보강"?C.blue:C.border;
+  const nextS = s => s==="출석"?"결석":s==="결석"?"지각":s==="지각"?"조퇴":s==="조퇴"?"보강":s==="보강"?"":"출석";
 
   const toggle = (studentId, date) => {
     const s = students.find(x=>x.id===studentId);
@@ -217,7 +217,7 @@ function ClassAttendView({students, classSchedules, onAttendChange}) {
             </div>
             <div style={{flex:1}}/>
             <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
-              {[["전체 출석","출석",C.success],["전체 결석","결석",C.danger],["전체 지각","지각",C.warn],["초기화","",C.textLight]].map(([lbl,st,col])=>(
+              {[["전체 출석","출석",C.success],["전체 결석","결석",C.danger],["전체 지각","지각",C.warn],["전체 조퇴","조퇴","#7C3AED"],["전체 보강","보강",C.blue],["초기화","",C.textLight]].map(([lbl,st,col])=>(
                 <button key={lbl} onClick={()=>bulkSet(st)} style={{padding:"5px 11px",borderRadius:7,border:`1px solid ${col}55`,background:col+"18",color:col,cursor:"pointer",fontSize:11,fontWeight:700}}>{lbl}</button>
               ))}
             </div>
@@ -329,17 +329,17 @@ function HwTypeView({student, hwTypes, onToggle}) {
 }
 
 function AttendList({classDates=[],attend={},onAttendChange,readOnly}) {
-  const sCol=s=>s==="출석"?C.success:s==="결석"?C.danger:s==="지각"?C.warn:C.border;
-  const nextS=s=>s==="출석"?"결석":s==="결석"?"지각":s==="지각"?"":"출석";
+  const sCol=s=>s==="출석"?C.success:s==="결석"?C.danger:s==="지각"?C.warn:s==="조퇴"?"#7C3AED":s==="보강"?C.blue:C.border;
+  const nextS=s=>s==="출석"?"결석":s==="결석"?"지각":s==="지각"?"조퇴":s==="조퇴"?"보강":s==="보강"?"":"출석";
   const toggle=(ds)=>{ if(readOnly)return; const cur=attend[ds]||"",next=nextS(cur); const u={...attend}; if(next==="")delete u[ds]; else u[ds]=next; onAttendChange(u); };
   const bulkSet=(status)=>{ if(readOnly)return; const u={...attend}; classDates.filter(d=>d!==EXAM_DATE).forEach(d=>{if(status==="")delete u[d];else u[d]=status;}); onAttendChange(u); };
   const real=classDates.filter(d=>d!==EXAM_DATE);
-  const out=real.filter(d=>attend[d]==="출석").length,absent=real.filter(d=>attend[d]==="결석").length,late=real.filter(d=>attend[d]==="지각").length,total=out+absent+late;
+  const out=real.filter(d=>attend[d]==="출석").length,absent=real.filter(d=>attend[d]==="결석").length,late=real.filter(d=>attend[d]==="지각").length,early=real.filter(d=>attend[d]==="조퇴").length,makeup=real.filter(d=>attend[d]==="보강").length,total=out+absent+late+early+makeup;
   return (
     <div>
       <div style={{display:"flex",gap:8,marginBottom:10,flexWrap:"wrap"}}>
         {[["출석",out,C.success],["결석",absent,C.danger],["지각",late,C.warn]].map(([l,n,col])=>(<div key={l} style={{background:col+"12",borderRadius:8,padding:"6px 14px",border:`1px solid ${col}44`}}><span style={{fontSize:11,color:col,fontWeight:700}}>{l} {n}회</span></div>))}
-        <div style={{background:C.bg,borderRadius:8,padding:"6px 14px",border:`1px solid ${C.border}`}}><span style={{fontSize:11,color:C.blue,fontWeight:700}}>출석률 {total>0?pct(out,total):0}%</span></div>
+        <div style={{background:C.bg,borderRadius:8,padding:"6px 14px",border:`1px solid ${C.border}`}}><span style={{fontSize:11,color:C.blue,fontWeight:700}}>출석률 {total>0?pct(out+early+makeup,total):0}%</span></div>
       </div>
       {!readOnly&&real.length>0&&(<div style={{display:"flex",gap:5,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}><span style={{fontSize:11,color:C.textLight}}>일괄:</span>{[["전체 출석","출석",C.success],["전체 결석","결석",C.danger],["전체 지각","지각",C.warn],["초기화","",C.textLight]].map(([lbl,st,col])=>(<button key={lbl} onClick={()=>bulkSet(st)} style={{padding:"4px 10px",borderRadius:7,border:`1px solid ${col}55`,background:col+"12",color:col,cursor:"pointer",fontSize:11,fontWeight:700}}>{lbl}</button>))}</div>)}
       {classDates.length===0?<div style={{textAlign:"center",padding:"24px 0",color:C.textLight,fontSize:13}}>⚙️ 설정 → 📅 수업 일정에서 수업 요일/날짜를 설정해주세요</div>:
@@ -352,7 +352,7 @@ function AttendList({classDates=[],attend={},onAttendChange,readOnly}) {
           </div>);
         })}
       </div>}
-      {!readOnly&&classDates.length>0&&<div style={{fontSize:11,color:C.textLight,marginTop:6,textAlign:"right"}}>클릭 → 출석→결석→지각→초기화</div>}
+      {!readOnly&&classDates.length>0&&<div style={{fontSize:11,color:C.textLight,marginTop:6,textAlign:"right"}}>클릭 → 출석→결석→지각→조퇴→보강→초기화</div>}
     </div>
   );
 }
@@ -757,7 +757,7 @@ function ReportView({student,onBack,onShare,classTeachers,hwTypes,hwTotal}) {
   const activeIds=allSubIds().filter(sid=>!isPassed(sid,info));
   const hwStats=activeIds.map(sid=>({sid,name:subName(sid),done:calcHw(student.subjects[sid],hwTypes),p:pct(calcHw(student.subjects[sid],hwTypes),hwTotal)}));
   const totalDone=hwStats.reduce((s,h)=>s+h.done,0),totalPoss=hwTotal*activeIds.length;
-  const att=calcAttend(student.attend||{}),attP=pct(att.out,Math.max(att.total,1));
+  const att=calcAttend(student.attend||{}),attP=pct(att.out+(att.early||0)+(att.makeup||0),Math.max(att.total,1));
   const teacher=classTeachers?.[info.className]||"";
   const barData=activeIds.map(sid=>{const sd=student.subjects[sid];return{name:subName(sid).replace("문제",""),"중간(계획)":GS[sd?.mid?.plan]||0,"중간(작도)":GS[sd?.mid?.work]||0,"기말(계획)":GS[sd?.final?.plan]||0,"기말(작도)":GS[sd?.final?.work]||0};});
   return (
@@ -821,6 +821,7 @@ export default function App() {
   const [bulkMoveCls,setBulkMoveCls]=useState("");
   const [showStats,setShowStats]=useState(false);
   const [showClassAttend,setShowClassAttend]=useState(false);
+  const [hwViewMode,setHwViewMode]=useState('subject');
   const [bulkLoading,setBulkLoading]=useState(false);
   const [importId,setImportId]=useState("");
   const [customClasses,setCustomClasses]=useState([]);
@@ -1041,23 +1042,18 @@ export default function App() {
                           <div style={{flex:1}}><div style={{fontWeight:700,fontSize:14,color:C.navy,marginBottom:5}}>{subName(activeSub)} 숙제</div><PBar value={pct(hwDone,hwTotal)} color={hwDone>=hwTotal*.7?C.success:hwDone>=hwTotal*.4?C.warn:C.blue} h={10}/><div style={{marginTop:3,fontSize:12,color:C.textMid}}>{hwDone}/{hwTotal}문제</div></div>
                         </div>
                         <div style={{display:"flex",flexDirection:"column",gap:16}}>
-                          {(()=>{
-                            const [hwMode,setHwMode]=useState("subject");
-                            return(
-                              <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}>
-                                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,flexWrap:"wrap",gap:8}}>
-                                  <SecT>📝 숙제 이행률 (총 {hwTotal}문제)</SecT>
-                                  <div style={{display:"flex",gap:5}}>
-                                    {[["subject","과목별"],["type","문제 유형별"]].map(([k,l])=>(
-                                      <button key={k} onClick={()=>setHwMode(k)} style={{padding:"5px 12px",borderRadius:8,border:`1.5px solid ${hwMode===k?C.blue:C.border}`,background:hwMode===k?C.blue:C.card,color:hwMode===k?"#fff":C.textMid,fontWeight:hwMode===k?700:400,cursor:"pointer",fontSize:11}}>{l}</button>
-                                    ))}
-                                  </div>
-                                </div>
-                                {hwMode==="subject"&&<HwAcc subjectId={activeSub} subjectData={curSubData} hwTypes={hwTypes} onToggle={isReadOnly?null:toggleHw} onToggleAll={isReadOnly?null:(typeId,checked)=>toggleHwAll(activeSub,typeId,checked)}/>}
-                                {hwMode==="type"&&<HwTypeView student={student} hwTypes={hwTypes} onToggle={isReadOnly?null:toggleHw}/>}
+                          <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}>
+                            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,flexWrap:"wrap",gap:8}}>
+                              <SecT>📝 숙제 이행률 (총 {hwTotal}문제)</SecT>
+                              <div style={{display:"flex",gap:5}}>
+                                {[["subject","과목별"],["type","문제 유형별"]].map(([k,l])=>(
+                                  <button key={k} onClick={()=>setHwViewMode(k)} style={{padding:"5px 12px",borderRadius:8,border:`1.5px solid ${hwViewMode===k?C.blue:C.border}`,background:hwViewMode===k?C.blue:C.card,color:hwViewMode===k?"#fff":C.textMid,fontWeight:hwViewMode===k?700:400,cursor:"pointer",fontSize:11}}>{l}</button>
+                                ))}
                               </div>
-                            );
-                          })()}
+                            </div>
+                            {hwViewMode==="subject"&&<HwAcc subjectId={activeSub} subjectData={curSubData} hwTypes={hwTypes} onToggle={isReadOnly?null:toggleHw} onToggleAll={isReadOnly?null:(typeId,checked)=>toggleHwAll(activeSub,typeId,checked)}/>}
+                            {hwViewMode==="type"&&<HwTypeView student={student} hwTypes={hwTypes} onToggle={isReadOnly?null:toggleHw}/>}
+                          </div>
                           <div style={{background:C.card,borderRadius:14,padding:24,border:`1px solid ${C.border}`}}>
                             <SecT>🎯 시험 성적</SecT>
                             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:16}}>
