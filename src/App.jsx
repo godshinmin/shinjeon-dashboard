@@ -608,12 +608,12 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
   const [newTeacher,setNewTeacher]=useState(""), [tMsg,setTMsg]=useState(""), [editTIdx,setEditTIdx]=useState(null);
   const allClsList=useMemo(()=>[...new Set([...students.map(s=>s.info.className),...customClasses])].sort((a,b)=>a.localeCompare(b,"ko")),[students,customClasses]);
   const savePw=async()=>{ if(pwF.cur!==(storedPw||DEFAULT_PW)){setPwMsg("현재 비밀번호 오류");return;} if(pwF.nw.length<4){setPwMsg("4자 이상");return;} if(pwF.nw!==pwF.con){setPwMsg("비밀번호 불일치");return;} lsSet("sj_pw",pwF.nw);await sbSetCfg("teacher_password",pwF.nw);onPwChange(pwF.nw);setPwMsg("✅");setTimeout(()=>{setPwF({cur:"",nw:"",con:""});setPwMsg("");},2000); };
-  const addCls=()=>{ const n=newCls.trim();if(!n||allClsList.includes(n)){setClsMsg("이름 확인");setTimeout(()=>setClsMsg(""),2000);return;} const u=[...customClasses,n];setCustomClasses(u);lsSet("sj_custom_classes",u);setNewCls("");setClsMsg("✅");setTimeout(()=>setClsMsg(""),2000); };
-  const doRenCls=(old,nw)=>{ if(!nw.trim()||nw.trim()===old){setRenClsIdx(null);return;} setStudents(prev=>prev.map(s=>s.info.className===old?{...s,info:{...s.info,className:nw.trim()}}:s));const uc=customClasses.map(c=>c===old?nw.trim():c);setCustomClasses(uc);lsSet("sj_custom_classes",uc);const ut={...classTeachers};if(ut[old]){ut[nw.trim()]=ut[old];delete ut[old];}setClassTeachers(ut);lsSet("sj_class_teachers",ut);setRenClsIdx(null);setClsMsg("✅");setTimeout(()=>setClsMsg(""),2000); };
-  const delCls=cls=>{ if(students.filter(s=>s.info.className===cls).length>0){setClsMsg("수강생 있어 삭제 불가");setTimeout(()=>setClsMsg(""),2000);return;} const u=customClasses.filter(c=>c!==cls);setCustomClasses(u);lsSet("sj_custom_classes",u); };
-  const addTeacher=()=>{ const n=newTeacher.trim();if(!n||teacherNames.includes(n)){setTMsg("확인 필요");setTimeout(()=>setTMsg(""),2000);return;} const u=[...teacherNames,n];setTeacherNames(u);lsSet("sj_teacher_names",u);setNewTeacher("");setTMsg("✅");setTimeout(()=>setTMsg(""),2000); };
-  const doRenTeacher=(old,nw)=>{ if(!nw.trim()||nw.trim()===old){setEditTIdx(null);return;} const u=teacherNames.map(t=>t===old?nw.trim():t);setTeacherNames(u);lsSet("sj_teacher_names",u);const ut={};Object.entries(classTeachers).forEach(([k,v])=>{ut[k]=v===old?nw.trim():v;});setClassTeachers(ut);lsSet("sj_class_teachers",ut);setEditTIdx(null);setTMsg("✅");setTimeout(()=>setTMsg(""),2000); };
-  const delTeacher=n=>{ const u=teacherNames.filter(t=>t!==n);setTeacherNames(u);lsSet("sj_teacher_names",u);const ut={};Object.entries(classTeachers).forEach(([k,v])=>{if(v!==n)ut[k]=v;});setClassTeachers(ut);lsSet("sj_class_teachers",ut); };
+  const addCls=()=>{ const n=newCls.trim();if(!n||allClsList.includes(n)){setClsMsg("이름 확인");setTimeout(()=>setClsMsg(""),2000);return;} const u=[...customClasses,n];setCustomClasses(u);lsSet("sj_custom_classes",u);sbSetCfg("sj_custom_classes",JSON.stringify(u)).catch(()=>{});setNewCls("");setClsMsg("✅");setTimeout(()=>setClsMsg(""),2000); };
+  const doRenCls=(old,nw)=>{ if(!nw.trim()||nw.trim()===old){setRenClsIdx(null);return;} setStudents(prev=>prev.map(s=>s.info.className===old?{...s,info:{...s.info,className:nw.trim()}}:s));const uc=customClasses.map(c=>c===old?nw.trim():c);setCustomClasses(uc);lsSet("sj_custom_classes",uc);sbSetCfg("sj_custom_classes",JSON.stringify(uc)).catch(()=>{});const ut={...classTeachers};if(ut[old]){ut[nw.trim()]=ut[old];delete ut[old];}setClassTeachers(ut);lsSet("sj_class_teachers",ut);sbSetCfg("sj_class_teachers",JSON.stringify(ut)).catch(()=>{});setRenClsIdx(null);setClsMsg("✅");setTimeout(()=>setClsMsg(""),2000); };
+  const delCls=cls=>{ if(students.filter(s=>s.info.className===cls).length>0){setClsMsg("수강생 있어 삭제 불가");setTimeout(()=>setClsMsg(""),2000);return;} const u=customClasses.filter(c=>c!==cls);setCustomClasses(u);lsSet("sj_custom_classes",u);sbSetCfg("sj_custom_classes",JSON.stringify(u)).catch(()=>{}); };
+  const addTeacher=()=>{ const n=newTeacher.trim();if(!n||teacherNames.includes(n)){setTMsg("확인 필요");setTimeout(()=>setTMsg(""),2000);return;} const u=[...teacherNames,n];setTeacherNames(u);lsSet("sj_teacher_names",u);sbSetCfg("sj_teacher_names",JSON.stringify(u)).catch(()=>{});setNewTeacher("");setTMsg("✅");setTimeout(()=>setTMsg(""),2000); };
+  const doRenTeacher=(old,nw)=>{ if(!nw.trim()||nw.trim()===old){setEditTIdx(null);return;} const u=teacherNames.map(t=>t===old?nw.trim():t);setTeacherNames(u);lsSet("sj_teacher_names",u);sbSetCfg("sj_teacher_names",JSON.stringify(u)).catch(()=>{});const ut={};Object.entries(classTeachers).forEach(([k,v])=>{ut[k]=v===old?nw.trim():v;});setClassTeachers(ut);lsSet("sj_class_teachers",ut);sbSetCfg("sj_class_teachers",JSON.stringify(ut)).catch(()=>{});setEditTIdx(null);setTMsg("✅");setTimeout(()=>setTMsg(""),2000); };
+  const delTeacher=n=>{ const u=teacherNames.filter(t=>t!==n);setTeacherNames(u);lsSet("sj_teacher_names",u);sbSetCfg("sj_teacher_names",JSON.stringify(u)).catch(()=>{});const ut={};Object.entries(classTeachers).forEach(([k,v])=>{if(v!==n)ut[k]=v;});setClassTeachers(ut);lsSet("sj_class_teachers",ut);sbSetCfg("sj_class_teachers",JSON.stringify(ut)).catch(()=>{}); };
   const RenIn=({init,onDone,onCancel})=>{const[v,sv]=useState(init);return(<><input value={v} onChange={e=>sv(e.target.value)} autoFocus onKeyDown={e=>{if(e.key==="Enter")onDone(v);if(e.key==="Escape")onCancel();}} style={{flex:1,padding:"6px 10px",borderRadius:7,border:`1.5px solid ${C.blue}`,fontSize:13,outline:"none"}}/><button onClick={()=>onDone(v)} style={{background:C.success,color:"#fff",border:"none",borderRadius:7,padding:"6px 12px",fontWeight:700,cursor:"pointer",fontSize:12}}>저장</button><button onClick={onCancel} style={{background:C.bg,border:`1px solid ${C.border}`,borderRadius:7,padding:"6px 10px",cursor:"pointer",fontSize:12,color:C.textMid}}>취소</button></>);};
   const TABS=[["schedule","📅 수업 일정"],["hw","📝 문제 관리"],["teacher_mgmt","👨‍🏫 건축사 관리"],["class_teacher","🔗 반 배정"],["class","🏛 반 관리"],["pw","🔑 비밀번호"]];
   return (
@@ -634,7 +634,7 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
         {tab==="class_teacher"&&(<div>
           <div style={{fontSize:12,color:C.textMid,marginBottom:12}}>반별 담당 건축사 연결</div>
           <div style={{display:"flex",flexDirection:"column",gap:8,maxHeight:400,overflowY:"auto"}}>
-            {allClsList.map(cls=>(<div key={cls} style={{display:"flex",alignItems:"center",gap:10,background:C.bg,borderRadius:9,padding:"9px 12px",border:`1px solid ${C.border}`}}><span style={{fontWeight:700,fontSize:13,color:C.text,width:72,flexShrink:0}}>{cls}</span><select value={classTeachers[cls]||""} onChange={e=>{const u={...classTeachers,[cls]:e.target.value};setClassTeachers(u);lsSet("sj_class_teachers",u);}} style={{flex:1,padding:"7px 10px",borderRadius:7,border:`1.5px solid ${C.border}`,fontSize:13,outline:"none"}}><option value="">미배정</option>{teacherNames.map(t=><option key={t} value={t}>{t}</option>)}</select><span style={{fontSize:11,color:C.textLight,flexShrink:0}}>{students.filter(s=>s.info.className===cls).length}명</span></div>))}
+            {allClsList.map(cls=>(<div key={cls} style={{display:"flex",alignItems:"center",gap:10,background:C.bg,borderRadius:9,padding:"9px 12px",border:`1px solid ${C.border}`}}><span style={{fontWeight:700,fontSize:13,color:C.text,width:72,flexShrink:0}}>{cls}</span><select value={classTeachers[cls]||""} onChange={e=>{const u={...classTeachers,[cls]:e.target.value};setClassTeachers(u);lsSet("sj_class_teachers",u);sbSetCfg("sj_class_teachers",JSON.stringify(u)).catch(()=>{});}} style={{flex:1,padding:"7px 10px",borderRadius:7,border:`1.5px solid ${C.border}`,fontSize:13,outline:"none"}}><option value="">미배정</option>{teacherNames.map(t=><option key={t} value={t}>{t}</option>)}</select><span style={{fontSize:11,color:C.textLight,flexShrink:0}}>{students.filter(s=>s.info.className===cls).length}명</span></div>))}
           </div>
         </div>)}
         {tab==="class"&&(<div>
@@ -822,6 +822,7 @@ export default function App() {
   const [showStats,setShowStats]=useState(false);
   const [showClassAttend,setShowClassAttend]=useState(false);
   const [hwViewMode,setHwViewMode]=useState('subject');
+  const [prevFilter,setPrevFilter]=useState({cls:'전체',teacher:'전체'});
   const [bulkLoading,setBulkLoading]=useState(false);
   const [importId,setImportId]=useState("");
   const [customClasses,setCustomClasses]=useState([]);
@@ -842,6 +843,9 @@ export default function App() {
       try{const v=await sbGetCfg("teacher_password");if(v){setStoredPw(v);lsSet("sj_pw",v);}}catch{}
       try{const v=await sbGetCfg("sj_class_schedules");if(v){const p=JSON.parse(v);setClassSchedules(p);lsSet("sj_class_schedules",p);}}catch{}
       try{const v=await sbGetCfg("sj_hw_types");if(v){const p=JSON.parse(v);setHwTypes(p);lsSet("sj_hw_types",p);}}catch{}
+      try{const v=await sbGetCfg("sj_class_teachers");if(v){const p=JSON.parse(v);setClassTeachers(p);lsSet("sj_class_teachers",p);}}catch{}
+      try{const v=await sbGetCfg("sj_teacher_names");if(v){const p=JSON.parse(v);setTeacherNames(p);lsSet("sj_teacher_names",p);}}catch{}
+      try{const v=await sbGetCfg("sj_custom_classes");if(v){const p=JSON.parse(v);setCustomClasses(p);lsSet("sj_custom_classes",p);}}catch{}
     })();
   },[]);
   useEffect(()=>{(async()=>{try{const rows=await sbAll();setStudents(rows.map(r=>({...r.data,id:r.id})));setLoadStatus("ok");}catch{setLoadStatus("error");}})();},[]);
@@ -893,7 +897,7 @@ export default function App() {
 
   return (
     <div style={{minHeight:"100vh",background:C.bg,fontFamily:"'Noto Sans KR',sans-serif"}}>
-      {showSettings&&!isReadOnly&&<SettingsModal students={students} setStudents={setStudents} storedPw={storedPw} onPwChange={pw=>{setStoredPw(pw);lsSet("sj_pw",pw);}} customClasses={customClasses} setCustomClasses={setCustomClasses} classTeachers={classTeachers} setClassTeachers={t=>{setClassTeachers(t);lsSet("sj_class_teachers",t);}} teacherNames={teacherNames} setTeacherNames={t=>{setTeacherNames(t);lsSet("sj_teacher_names",t);}} classSchedules={classSchedules} onScheduleSave={saveSchedules} hwTypes={hwTypes} onHwSave={saveHwTypes} allCls={allClasses} onClose={()=>setShowSettings(false)}/>}
+      {showSettings&&!isReadOnly&&<SettingsModal students={students} setStudents={setStudents} storedPw={storedPw} onPwChange={pw=>{setStoredPw(pw);lsSet("sj_pw",pw);}} customClasses={customClasses} setCustomClasses={setCustomClasses} classTeachers={classTeachers} setClassTeachers={t=>{setClassTeachers(t);lsSet("sj_class_teachers",t);sbSetCfg("sj_class_teachers",JSON.stringify(t)).catch(()=>{});}} teacherNames={teacherNames} setTeacherNames={t=>{setTeacherNames(t);lsSet("sj_teacher_names",t);sbSetCfg("sj_teacher_names",JSON.stringify(t)).catch(()=>{});}} classSchedules={classSchedules} onScheduleSave={saveSchedules} hwTypes={hwTypes} onHwSave={saveHwTypes} allCls={allClasses} onClose={()=>setShowSettings(false)}/>}
       {shareModal&&<ShareModal studentId={shareModal.id} studentName={shareModal.name} onClose={()=>setShareModal(null)}/>}
       {showBulkMove&&(<Overlay onClose={()=>setShowBulkMove(false)} maxW={400}><div style={{padding:24}}><div style={{fontSize:16,fontWeight:800,color:C.navy,marginBottom:12}}>📦 반 이동 — {selectedIds.length}명</div><div style={{background:C.bg,borderRadius:10,padding:10,marginBottom:14,maxHeight:120,overflowY:"auto"}}>{students.filter(s=>selectedIds.includes(s.id)).map(s=><div key={s.id} style={{fontSize:12,color:C.text,padding:"2px 0"}}><span style={{color:C.textLight,marginRight:6}}>{s.info.className}</span>{s.info.name}</div>)}</div><select value={bulkMoveCls} onChange={e=>setBulkMoveCls(e.target.value)} style={{width:"100%",padding:"11px 14px",borderRadius:10,border:`1.5px solid ${C.border}`,fontSize:14,outline:"none",marginBottom:14}}><option value="">반 선택</option>{allClasses.map(c=><option key={c} value={c}>{c}</option>)}</select><div style={{display:"flex",gap:10}}><button onClick={doBulkMove} disabled={!bulkMoveCls} style={{flex:1,background:bulkMoveCls?C.navy:C.border,color:"#fff",border:"none",borderRadius:11,padding:13,fontWeight:800,cursor:bulkMoveCls?"pointer":"not-allowed",fontSize:14}}>이동</button><button onClick={()=>setShowBulkMove(false)} style={{background:C.bg,border:`1px solid ${C.border}`,borderRadius:11,padding:"13px 18px",cursor:"pointer",color:C.textMid,fontSize:13}}>취소</button></div></div></Overlay>)}
 
@@ -968,7 +972,7 @@ export default function App() {
                 return (<div key={s.id} style={{background:C.card,border:`2px solid ${isSel?C.accent:isWarn?C.danger+"55":C.border}`,borderRadius:14,padding:18,position:"relative",cursor:"pointer",transition:"all .2s",boxShadow:isSel?`0 0 0 3px ${C.accent}44`:""}}
                   onMouseEnter={e=>{if(!isSel)e.currentTarget.style.borderColor=C.blue;}}
                   onMouseLeave={e=>{if(!isSel)e.currentTarget.style.borderColor=isWarn?C.danger+"55":C.border;}}
-                  onClick={()=>{if(selectMode){setSelectedIds(p=>p.includes(s.id)?p.filter(x=>x!==s.id):[...p,s.id]);return;}setSelectedId(s.id);setView(isReadOnly?"report":"detail");setShowInfo(!isReadOnly);setDetailTab("study");const fv=SESSIONS.find(sess=>!sess.subs.every(sub=>isPassed(sub.id,s.info)));if(fv){setActiveSess(fv.id);setActiveSub(fv.subs[0].id);}}}>
+                  onClick={()=>{if(selectMode){setSelectedIds(p=>p.includes(s.id)?p.filter(x=>x!==s.id):[...p,s.id]);return;}setPrevFilter({cls:classFilter,teacher:teacherFilter});setSelectedId(s.id);setView(isReadOnly?"report":"detail");setShowInfo(!isReadOnly);setDetailTab("study");const fv=SESSIONS.find(sess=>!sess.subs.every(sub=>isPassed(sub.id,s.info)));if(fv){setActiveSess(fv.id);setActiveSub(fv.subs[0].id);}}}>
                   {selectMode&&<div style={{position:"absolute",top:12,left:12,width:20,height:20,borderRadius:5,border:`2px solid ${isSel?C.accent:C.border}`,background:isSel?C.accent:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:"#fff",fontWeight:900}}>{isSel&&"✓"}</div>}
                   {!isReadOnly&&!selectMode&&<button onClick={e=>{e.stopPropagation();delStudent(s.id);}} style={{position:"absolute",top:10,right:10,background:"none",border:"none",cursor:"pointer",fontSize:16,color:C.textLight}}>×</button>}
                   <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:10,paddingLeft:selectMode?26:0}}>
@@ -992,6 +996,15 @@ export default function App() {
 
         {view==="detail"&&student&&(
           <div>
+            <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:12,flexWrap:"wrap"}}>
+              <button onClick={()=>{setView("dashboard");setClassFilter("전체");setTeacherFilter("전체");}} style={{background:"none",border:"none",color:C.textLight,cursor:"pointer",fontSize:12,padding:"2px 4px",borderRadius:5}}>🏠 대시보드</button>
+              <span style={{color:C.border}}>›</span>
+              {prevFilter.teacher!=="전체"&&<><button onClick={()=>{setView("dashboard");setTeacherFilter(prevFilter.teacher);setClassFilter("전체");}} style={{background:"none",border:"none",color:C.blue,cursor:"pointer",fontSize:12,padding:"2px 6px",borderRadius:5,fontWeight:600}}>👨‍🏫 {prevFilter.teacher}</button><span style={{color:C.border}}>›</span></>}
+              <button onClick={()=>{setView("dashboard");setClassFilter(prevFilter.cls);setTeacherFilter(prevFilter.teacher);}} style={{background:C.blue+"14",border:`1px solid ${C.blue}44`,color:C.blue,cursor:"pointer",fontSize:12,padding:"2px 8px",borderRadius:6,fontWeight:700}}>{prevFilter.cls}</button>
+              <span style={{color:C.border}}>›</span>
+              <span style={{fontSize:12,fontWeight:800,color:C.navy,padding:"2px 4px"}}>{student.info.name}</span>
+            </div>
+
             <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:18,flexWrap:"wrap"}}>
               <div style={{width:48,height:48,borderRadius:13,background:C.navy,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20}}>👤</div>
               <div style={{flex:1}}>
@@ -1008,6 +1021,25 @@ export default function App() {
               {!isReadOnly&&<button onClick={()=>setShowInfo(p=>!p)} style={{background:showInfo?C.navy:C.blue,border:"none",borderRadius:9,padding:"9px 16px",cursor:"pointer",fontWeight:700,color:"#fff",fontSize:13}}>{showInfo?"▲ 닫기":"✏️ 인적사항"}</button>}
             </div>
             {showInfo&&!isReadOnly&&<div style={{background:C.card,borderRadius:14,padding:24,border:`1.5px solid ${C.accent}60`,marginBottom:18}}><SecT>👤 인적사항</SecT><InfoForm info={student.info} onChange={info=>updSt(selectedId,s=>({...s,info}))} allClasses={allClasses}/></div>}
+
+            {(()=>{
+              const sameClass=students.filter(s=>s.info.className===student.info.className&&s.id!==student.id).sort((a,b)=>a.info.name.localeCompare(b.info.name,"ko"));
+              if(!sameClass.length) return null;
+              return(<div style={{marginBottom:14,background:C.bg,borderRadius:10,padding:"8px 12px",border:`1px solid ${C.border}`}}>
+                <div style={{fontSize:10,fontWeight:700,color:C.textLight,marginBottom:6}}>{student.info.className} 다른 수강생 — 클릭해서 바로 이동</div>
+                <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+                  {sameClass.map(s=>(
+                    <button key={s.id}
+                      onClick={()=>{setSelectedId(s.id);setShowInfo(false);setDetailTab("study");const fv=SESSIONS.find(sess=>!sess.subs.every(sub=>isPassed(sub.id,s.info)));if(fv){setActiveSess(fv.id);setActiveSub(fv.subs[0].id);}}}
+                      style={{padding:"4px 10px",borderRadius:7,border:`1px solid ${C.border}`,background:C.card,color:C.textMid,cursor:"pointer",fontSize:11}}>
+                      {s.info.name}
+                      {hwSummary(s,hwTypes)<20&&<span style={{color:C.danger,marginLeft:3,fontSize:9}}>⚠</span>}
+                      {(s.counseling||[]).length>0&&<span style={{color:C.accent,marginLeft:3,fontSize:9}}>💬</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>);
+            })()}
             <div style={{display:"flex",gap:8,marginBottom:18}}>
               {[["study","📚 학습"],["counseling","💬 상담"]].map(([k,l])=>(<button key={k} onClick={()=>setDetailTab(k)} style={{padding:"9px 20px",borderRadius:10,border:`1.5px solid ${detailTab===k?C.blue:C.border}`,background:detailTab===k?C.blue:C.card,color:detailTab===k?"#fff":C.textMid,fontWeight:700,cursor:"pointer",fontSize:13}}>{l}{k==="counseling"&&(student.counseling||[]).length>0&&<span style={{background:detailTab===k?"#ffffff33":C.accent+"22",color:detailTab===k?"#fff":C.accent,borderRadius:99,padding:"0 5px",fontSize:11,fontWeight:800,marginLeft:5}}>{student.counseling.length}</span>}</button>))}
             </div>
