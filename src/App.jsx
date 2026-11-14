@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import * as XLSX from "xlsx";
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 
 const SB_URL = "https://yigtucvlikxeddqghtqw.supabase.co";
@@ -601,6 +602,64 @@ function HwManageTab({hwTypes,onSave}) {
   );
 }
 
+function RosterImportTab({students,setStudents,customClasses,setCustomClasses,classTeachers,setClassTeachers,teacherNames,setTeacherNames}) {
+  const [rows,setRows]=useState([]), [msg,setMsg]=useState(""), [busy,setBusy]=useState(false), [mode,setMode]=useState("merge");
+  const pick=(row,keys)=>{ for(const k of Object.keys(row)){ const c=k.replace(/\s/g,""); if(keys.some(w=>c.includes(w))) return String(row[k]).trim(); } return ""; };
+  const onFile=async e=>{
+    const f=e.target.files&&e.target.files[0]; if(!f)return;
+    try{
+      const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+      const json=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
+      const parsed=json.map(r=>({name:pick(r,["이름","성명"]),cls:pick(r,["반"])||"미배정",teacher:pick(r,["강사","선생","건축사"])})).filter(r=>r.name);
+      setRows(parsed); setMsg(parsed.length?`${parsed.length}명을 읽었어요. 아래에서 방식을 고르고 적용하세요.`:"이름 열을 찾지 못했어요. 첫 줄에 '이름', '반' 열이 있는지 확인해주세요.");
+    }catch{ setMsg("파일을 읽지 못했어요. .xlsx 또는 .csv인지 확인해주세요."); }
+    e.target.value="";
+  };
+  const backup=()=>{ const blob=new Blob([JSON.stringify(students)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="수강생_백업_"+new Date().toISOString().slice(0,10)+".json"; a.click(); };
+  const apply=async()=>{
+    if(!rows.length)return;
+    if(mode==="replace"&&!window.confirm(`현재 수강생 ${students.length}명의 출석·숙제 기록이 모두 삭제되고 ${rows.length}명으로 교체됩니다. 백업 파일을 먼저 내려받으셨나요? 계속할까요?`))return;
+    setBusy(true);
+    try{
+      let base=students;
+      if(mode==="replace"){ for(const st of students){ await sbRemove(st.id); } base=[]; }
+      const have=new Set(base.map(x=>x.info.name+"|"+x.info.className));
+      const added=[];
+      rows.forEach(r=>{ if(have.has(r.name+"|"+r.cls))return; have.add(r.name+"|"+r.cls); const ns=makeStudent(uid()); ns.info.name=r.name; ns.info.className=r.cls; added.push(ns); });
+      for(const ns of added){ await sbSave(ns.id,ns); }
+      setStudents([...base,...added]);
+      const classes=[...new Set(rows.map(r=>r.cls))];
+      const newCustom=[...new Set([...customClasses,...classes])]; setCustomClasses(newCustom); lsSet("sj_custom_classes",newCustom); await sbSetCfg("sj_custom_classes",JSON.stringify(newCustom));
+      const ut={...classTeachers}; const tn=[...teacherNames];
+      rows.forEach(r=>{ if(r.teacher){ ut[r.cls]=r.teacher; if(!tn.includes(r.teacher))tn.push(r.teacher); } });
+      setClassTeachers(ut); lsSet("sj_class_teachers",ut); await sbSetCfg("sj_class_teachers",JSON.stringify(ut));
+      setTeacherNames(tn); lsSet("sj_teacher_names",tn); await sbSetCfg("sj_teacher_names",JSON.stringify(tn));
+      setMsg(`✅ 완료: ${mode==="replace"?"전체 교체 — ":""}${added.length}명 추가 (총 ${base.length+added.length}명)`); setRows([]);
+    }catch(err){ setMsg("적용 중 오류가 발생했어요: "+String(err)); }
+    setBusy(false);
+  };
+  const byCls={}; rows.forEach(r=>{byCls[r.cls]=(byCls[r.cls]||0)+1;});
+  const bs={padding:"8px 12px",borderRadius:8,border:`1.5px solid ${C.blue}`,fontSize:12,fontWeight:700,cursor:"pointer"};
+  return (<div>
+    <div style={{fontSize:12,color:C.textMid,marginBottom:10,lineHeight:1.6}}>엑셀 첫 줄에 <b>이름, 반, 강사</b> 열을 만들어 올리세요. (이름·반 필수, 강사는 선택 — 있으면 반 배정에 자동 반영)</div>
+    <div style={{display:"flex",gap:8,marginBottom:10}}>
+      <button onClick={()=>setMode("merge")} style={{...bs,background:mode==="merge"?C.blue:"#fff",color:mode==="merge"?"#fff":C.blue}}>추가 (기존 유지)</button>
+      <button onClick={()=>setMode("replace")} style={{...bs,background:mode==="replace"?C.danger:"#fff",color:mode==="replace"?"#fff":C.danger,borderColor:C.danger}}>전체 교체</button>
+    </div>
+    {mode==="replace"&&<div style={{fontSize:11,color:C.danger,marginBottom:8}}>⚠️ 전체 교체는 기존 수강생의 출석·숙제·상담 기록을 모두 삭제해요. 먼저 백업하세요.</div>}
+    <div style={{display:"flex",gap:8,marginBottom:10}}>
+      <label style={{...bs,background:C.blue,color:"#fff",display:"inline-block"}}>엑셀 선택<input type="file" accept=".xlsx,.xls,.csv" onChange={onFile} style={{display:"none"}}/></label>
+      <button onClick={backup} style={{...bs,background:"#fff",color:C.blue}}>현재 명단 백업(JSON)</button>
+    </div>
+    {msg&&<div style={{fontSize:12,color:C.textMid,marginBottom:8}}>{msg}</div>}
+    {rows.length>0&&(<div>
+      <div style={{fontSize:12,color:C.text,marginBottom:6}}>미리보기: {Object.keys(byCls).length}개 반</div>
+      <div style={{maxHeight:160,overflowY:"auto",fontSize:11,color:C.textMid,background:C.bg,borderRadius:8,padding:8,marginBottom:10}}>{Object.entries(byCls).map(([k,n])=><div key={k} style={{display:"flex",justifyContent:"space-between"}}><span>{k}</span><span>{n}명</span></div>)}</div>
+      <button onClick={apply} disabled={busy} style={{...bs,width:"100%",background:busy?C.border:C.navy,color:"#fff",borderColor:C.navy}}>{busy?"적용 중…":`${rows.length}명 적용하기`}</button>
+    </div>)}
+  </div>);
+}
+
 function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,setCustomClasses,classTeachers,setClassTeachers,teacherNames,setTeacherNames,classSchedules,onScheduleSave,hwTypes,onHwSave,allCls,onClose}) {
   const [tab,setTab]=useState("schedule");
   const [pwF,setPwF]=useState({cur:"",nw:"",con:""}), [pwMsg,setPwMsg]=useState("");
@@ -615,7 +674,7 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
   const doRenTeacher=(old,nw)=>{ if(!nw.trim()||nw.trim()===old){setEditTIdx(null);return;} const u=teacherNames.map(t=>t===old?nw.trim():t);setTeacherNames(u);lsSet("sj_teacher_names",u);sbSetCfg("sj_teacher_names",JSON.stringify(u)).catch(()=>{});const ut={};Object.entries(classTeachers).forEach(([k,v])=>{ut[k]=v===old?nw.trim():v;});setClassTeachers(ut);lsSet("sj_class_teachers",ut);sbSetCfg("sj_class_teachers",JSON.stringify(ut)).catch(()=>{});setEditTIdx(null);setTMsg("✅");setTimeout(()=>setTMsg(""),2000); };
   const delTeacher=n=>{ const u=teacherNames.filter(t=>t!==n);setTeacherNames(u);lsSet("sj_teacher_names",u);sbSetCfg("sj_teacher_names",JSON.stringify(u)).catch(()=>{});const ut={};Object.entries(classTeachers).forEach(([k,v])=>{if(v!==n)ut[k]=v;});setClassTeachers(ut);lsSet("sj_class_teachers",ut);sbSetCfg("sj_class_teachers",JSON.stringify(ut)).catch(()=>{}); };
   const RenIn=({init,onDone,onCancel})=>{const[v,sv]=useState(init);return(<><input value={v} onChange={e=>sv(e.target.value)} autoFocus onKeyDown={e=>{if(e.key==="Enter")onDone(v);if(e.key==="Escape")onCancel();}} style={{flex:1,padding:"6px 10px",borderRadius:7,border:`1.5px solid ${C.blue}`,fontSize:13,outline:"none"}}/><button onClick={()=>onDone(v)} style={{background:C.success,color:"#fff",border:"none",borderRadius:7,padding:"6px 12px",fontWeight:700,cursor:"pointer",fontSize:12}}>저장</button><button onClick={onCancel} style={{background:C.bg,border:`1px solid ${C.border}`,borderRadius:7,padding:"6px 10px",cursor:"pointer",fontSize:12,color:C.textMid}}>취소</button></>);};
-  const TABS=[["schedule","📅 수업 일정"],["hw","📝 문제 관리"],["teacher_mgmt","👨‍🏫 건축사 관리"],["class_teacher","🔗 반 배정"],["class","🏛 반 관리"],["pw","🔑 비밀번호"]];
+  const TABS=[["schedule","📅 수업 일정"],["hw","📝 문제 관리"],["teacher_mgmt","👨‍🏫 건축사 관리"],["class_teacher","🔗 반 배정"],["class","🏛 반 관리"],["roster","📥 명단 업로드"],["pw","🔑 비밀번호"]];
   return (
     <Overlay onClose={onClose} maxW={520}>
       <OHead title="⚙️ 설정" onClose={onClose}/>
@@ -623,6 +682,7 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
       <div style={{padding:24}}>
         {tab==="schedule"&&<ClassScheduleTab allCls={allClsList} classSchedules={classSchedules} onSave={onScheduleSave}/>}
         {tab==="hw"&&<HwManageTab hwTypes={hwTypes} onSave={onHwSave}/>}
+        {tab==="roster"&&<RosterImportTab students={students} setStudents={setStudents} customClasses={customClasses} setCustomClasses={setCustomClasses} classTeachers={classTeachers} setClassTeachers={setClassTeachers} teacherNames={teacherNames} setTeacherNames={setTeacherNames}/>}
         {tab==="teacher_mgmt"&&(<div>
           {tMsg&&<div style={{background:tMsg.startsWith("✅")?"#ECFDF5":"#FEF2F2",borderRadius:10,padding:"9px 14px",fontSize:12,color:tMsg.startsWith("✅")?C.success:C.danger,marginBottom:14}}>{tMsg}</div>}
           <div style={{display:"flex",gap:8,marginBottom:12}}><input value={newTeacher} onChange={e=>setNewTeacher(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addTeacher()} placeholder="건축사 이름" style={{flex:1,padding:"10px 12px",borderRadius:9,border:`1.5px solid ${C.border}`,fontSize:13,outline:"none"}}/><button onClick={addTeacher} style={{background:C.blue,color:"#fff",border:"none",borderRadius:9,padding:"10px 16px",fontWeight:700,cursor:"pointer",fontSize:13}}>추가</button></div>
