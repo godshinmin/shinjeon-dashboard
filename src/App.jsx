@@ -5,11 +5,34 @@ import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, 
 const SB_URL = "https://yigtucvlikxeddqghtqw.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpZ3R1Y3ZsaWt4ZWRkcWdodHF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyOTcwNjgsImV4cCI6MjA5Nzg3MzA2OH0.MoTdu9sYMOLIaLhCNY9Ivs3hg32MbiHoqlOMcbRpIwY";
 const SBH = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
-const sbAll    = async () => { try { const r=await fetch(`${SB_URL}/rest/v1/students?select=*&order=updated_at.asc`,{headers:SBH}); return r.ok?r.json():[]; } catch{return[];} };
-const sbSave   = async (id,data) => { try { await fetch(`${SB_URL}/rest/v1/students`,{method:"POST",headers:{...SBH,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})}); } catch{} };
-const sbRemove = async (id) => { try { await fetch(`${SB_URL}/rest/v1/students?id=eq.${id}`,{method:"DELETE",headers:SBH}); } catch{} };
-const sbGetCfg = async (key) => { try { const r=await fetch(`${SB_URL}/rest/v1/settings?key=eq.${key}&select=value`,{headers:SBH}); const d=await r.json(); return d?.length?d[0].value:null; } catch{return null;} };
-const sbSetCfg = async (key,value) => { try { await fetch(`${SB_URL}/rest/v1/settings`,{method:"POST",headers:{...SBH,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},body:JSON.stringify({key,value})}); } catch{} };
+const lgAll    = async () => { try { const r=await fetch(`${SB_URL}/rest/v1/students?select=*&order=updated_at.asc`,{headers:SBH}); return r.ok?r.json():[]; } catch{return[];} };
+const lgSave   = async (id,data) => { try { await fetch(`${SB_URL}/rest/v1/students`,{method:"POST",headers:{...SBH,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})}); } catch{} };
+const lgRemove = async (id) => { try { await fetch(`${SB_URL}/rest/v1/students?id=eq.${id}`,{method:"DELETE",headers:SBH}); } catch{} };
+const lgGetCfg = async (key) => { try { const r=await fetch(`${SB_URL}/rest/v1/settings?key=eq.${key}&select=value`,{headers:SBH}); const d=await r.json(); return d?.length?d[0].value:null; } catch{return null;} };
+const lgSetCfg = async (key,value) => { try { await fetch(`${SB_URL}/rest/v1/settings`,{method:"POST",headers:{...SBH,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},body:JSON.stringify({key,value})}); } catch{} };
+
+// ── 서버 함수(RPC) 방식: 로그인 후 받은 토큰으로만 수강생·설정을 읽고 씀. 서버 함수가 아직 없으면(lg*) 예전 방식으로 동작
+const DASH={token:null,legacy:null,cfg:{},onAuth:null};
+const dRpc=async(fn,args)=>{try{const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:"POST",headers:{...SBH,"Content-Type":"application/json"},body:JSON.stringify(args||{})});let d=null;try{d=await r.json();}catch{}return{status:r.status,ok:r.ok,data:d};}catch{return{status:0,ok:false,data:null};}};
+const dMissing=r=>r.status===404||(r.data&&r.data.code==="PGRST202");
+const dashMode=async()=>{if(DASH.legacy===null){const r=await dRpc("sj_dash_cfg_public");DASH.legacy=dMissing(r);if(!DASH.legacy&&r.ok&&r.data&&r.data.values)DASH.cfg=r.data.values;}return DASH.legacy;};
+const dAuthFail=r=>{if(r.data&&r.data.code==="auth"){DASH.token=null;if(DASH.onAuth)DASH.onAuth();return true;}return false;};
+const dCall=async(fn,args)=>{const r=await dRpc(fn,{p_token:DASH.token,...args});if(dAuthFail(r))throw new Error("auth");if(!r.ok||!r.data||r.data.ok===false)throw new Error("fail");return r.data;};
+const sbAll=async()=>{if(await dashMode())return lgAll();if(!DASH.token)return[];const d=await dCall("sj_dash_students");return d.rows||[];};
+const sbSave=async(id,data)=>{if(await dashMode())return lgSave(id,data);await dCall("sj_dash_student_save",{p_id:id,p_data:data});};
+const sbRemove=async(id)=>{if(await dashMode())return lgRemove(id);await dCall("sj_dash_student_delete",{p_id:id});};
+const sbGetCfg=async(key)=>{if(await dashMode())return lgGetCfg(key);if(key==="teacher_password")return null;const v=DASH.cfg[key];return v===undefined?null:v;};
+const sbSetCfg=async(key,value)=>{if(await dashMode())return lgSetCfg(key,value);await dCall("sj_dash_cfg_set",{p_key:key,p_value:value});DASH.cfg[key]=value;};
+const sbLogin=async pw=>{ // 반환: "ok" | "wrong" | "locked" | "legacy"
+  if(await dashMode())return"legacy";
+  const r=await dRpc("sj_dash_login",{p_pw:pw});
+  if(r.ok&&r.data&&r.data.ok){DASH.token=r.data.token;try{localStorage.removeItem("sj_pw");}catch{}return"ok";}
+  return r.data&&r.data.code==="locked"?"locked":"wrong";};
+const sbView=async id=>{ // 수강생 1명 결과서 (로그인했으면 전체, 아니면 상담기록 뺀 것)
+  if(await dashMode()){const r=await fetch(`${SB_URL}/rest/v1/students?id=eq.${encodeURIComponent(id)}`,{headers:SBH});const rows=await r.json();return rows&&rows.length?rows[0]:null;}
+  const r=DASH.token?await dRpc("sj_dash_student_get",{p_token:DASH.token,p_id:id}):await dRpc("sj_dash_student_view",{p_id:id});
+  if(r.data&&r.data.code==="auth"){dAuthFail(r);return null;}
+  return r.ok&&r.data&&r.data.ok?r.data.row:null;};
 const lsGet = (k,fb=null) => { try{const v=localStorage.getItem(k);return v?JSON.parse(v):fb;}catch{return fb;} };
 const lsSet = (k,v) => { try{localStorage.setItem(k,JSON.stringify(v));}catch{} };
 
@@ -666,7 +689,7 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
   const [newCls,setNewCls]=useState(""), [clsMsg,setClsMsg]=useState(""), [renClsIdx,setRenClsIdx]=useState(null);
   const [newTeacher,setNewTeacher]=useState(""), [tMsg,setTMsg]=useState(""), [editTIdx,setEditTIdx]=useState(null);
   const allClsList=useMemo(()=>[...new Set([...students.map(s=>s.info.className),...customClasses])].sort((a,b)=>a.localeCompare(b,"ko")),[students,customClasses]);
-  const savePw=async()=>{ if(pwF.cur!==(storedPw||DEFAULT_PW)){setPwMsg("현재 비밀번호 오류");return;} if(pwF.nw.length<4){setPwMsg("4자 이상");return;} if(pwF.nw!==pwF.con){setPwMsg("비밀번호 불일치");return;} lsSet("sj_pw",pwF.nw);await sbSetCfg("teacher_password",pwF.nw);onPwChange(pwF.nw);setPwMsg("✅");setTimeout(()=>{setPwF({cur:"",nw:"",con:""});setPwMsg("");},2000); };
+  const savePw=async()=>{ if(pwF.nw.length<4){setPwMsg("4자 이상");return;} if(pwF.nw!==pwF.con){setPwMsg("비밀번호 불일치");return;} if(await dashMode()){ if(pwF.cur!==(storedPw||DEFAULT_PW)){setPwMsg("현재 비밀번호 오류");return;} lsSet("sj_pw",pwF.nw);await sbSetCfg("teacher_password",pwF.nw);onPwChange(pwF.nw); } else { try{await dCall("sj_dash_change_pw",{p_old:pwF.cur,p_new:pwF.nw});}catch{setPwMsg("현재 비밀번호 오류");return;} } setPwMsg("✅");setTimeout(()=>{setPwF({cur:"",nw:"",con:""});setPwMsg("");},2000); };
   const addCls=()=>{ const n=newCls.trim();if(!n||allClsList.includes(n)){setClsMsg("이름 확인");setTimeout(()=>setClsMsg(""),2000);return;} const u=[...customClasses,n];setCustomClasses(u);lsSet("sj_custom_classes",u);sbSetCfg("sj_custom_classes",JSON.stringify(u)).catch(()=>{});setNewCls("");setClsMsg("✅");setTimeout(()=>setClsMsg(""),2000); };
   const doRenCls=(old,nw)=>{ if(!nw.trim()||nw.trim()===old){setRenClsIdx(null);return;} setStudents(prev=>prev.map(s=>s.info.className===old?{...s,info:{...s.info,className:nw.trim()}}:s));const uc=customClasses.map(c=>c===old?nw.trim():c);setCustomClasses(uc);lsSet("sj_custom_classes",uc);sbSetCfg("sj_custom_classes",JSON.stringify(uc)).catch(()=>{});const ut={...classTeachers};if(ut[old]){ut[nw.trim()]=ut[old];delete ut[old];}setClassTeachers(ut);lsSet("sj_class_teachers",ut);sbSetCfg("sj_class_teachers",JSON.stringify(ut)).catch(()=>{});setRenClsIdx(null);setClsMsg("✅");setTimeout(()=>setClsMsg(""),2000); };
   const delCls=cls=>{ if(students.filter(s=>s.info.className===cls).length>0){setClsMsg("수강생 있어 삭제 불가");setTimeout(()=>setClsMsg(""),2000);return;} const u=customClasses.filter(c=>c!==cls);setCustomClasses(u);lsSet("sj_custom_classes",u);sbSetCfg("sj_custom_classes",JSON.stringify(u)).catch(()=>{}); };
@@ -717,7 +740,7 @@ function SettingsModal({students,setStudents,storedPw,onPwChange,customClasses,s
 
 function LoginScreen({onLogin,storedPw}) {
   const [pw,setPw]=useState(""),[err,setErr]=useState(false),[loading,setLoading]=useState(false),[showPw,setShowPw]=useState(false);
-  const tryLogin=async()=>{ if(!pw)return;setLoading(true);let cp=storedPw||DEFAULT_PW;try{const v=await sbGetCfg("teacher_password");if(v)cp=v;}catch{} if(pw===cp)onLogin("full");else{setErr(true);setTimeout(()=>setErr(false),2500);}setLoading(false); };
+  const tryLogin=async()=>{ if(!pw)return;setLoading(true);const m=await sbLogin(pw);if(m==="ok")onLogin("full");else if(m==="legacy"){let cp=storedPw||DEFAULT_PW;try{const v=await lgGetCfg("teacher_password");if(v)cp=v;}catch{} if(pw===cp)onLogin("full");else{setErr(true);setTimeout(()=>setErr(false),2500);}}else{setErr(m==="locked"?"locked":true);setTimeout(()=>setErr(false),2500);}setLoading(false); };
   return (
     <div style={{minHeight:"100vh",background:`linear-gradient(135deg,${C.navy},#0D1B30)`,display:"flex",alignItems:"center",justifyContent:"center",padding:20,fontFamily:"'Noto Sans KR',sans-serif"}}>
       <div style={{background:C.card,borderRadius:24,padding:"44px 40px",maxWidth:400,width:"100%",boxShadow:"0 24px 80px #00000066"}}>
@@ -732,7 +755,7 @@ function LoginScreen({onLogin,storedPw}) {
             <input type={showPw?"text":"password"} value={pw} onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==="Enter"&&tryLogin()} placeholder="비밀번호 입력" autoFocus style={{width:"100%",padding:"13px 44px 13px 16px",borderRadius:12,border:`2px solid ${err?C.danger:pw?C.blue:C.border}`,fontSize:16,outline:"none",boxSizing:"border-box",background:err?"#FEF2F2":"#fff"}}/>
             <button onClick={()=>setShowPw(p=>!p)} style={{position:"absolute",right:12,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",fontSize:18,color:C.textLight}}>{showPw?"🙈":"👁"}</button>
           </div>
-          {err&&<div style={{fontSize:12,color:C.danger,marginTop:6,fontWeight:600}}>❌ 비밀번호가 틀렸습니다</div>}
+          {err&&<div style={{fontSize:12,color:C.danger,marginTop:6,fontWeight:600}}>{err==="locked"?"⏳ 여러 번 틀려서 잠시 후 다시 시도해주세요":"❌ 비밀번호가 틀렸습니다"}</div>}
         </div>
         <button onClick={tryLogin} disabled={loading||!pw} style={{width:"100%",background:(!pw||loading)?C.border:`linear-gradient(135deg,${C.navy},${C.blue})`,color:"#fff",border:"none",borderRadius:12,padding:"14px",fontWeight:800,fontSize:16,cursor:(!pw||loading)?"not-allowed":"pointer",marginBottom:20}}>{loading?"확인 중…":"로그인"}</button>
         <div style={{borderTop:`1px solid ${C.border}`,paddingTop:16,textAlign:"center"}}><button onClick={()=>onLogin("readonly")} style={{background:C.bg,border:`1px solid ${C.border}`,borderRadius:9,padding:"8px 20px",color:C.textMid,cursor:"pointer",fontSize:12,fontWeight:600}}>📄 결과서만 보기</button></div>
@@ -908,7 +931,8 @@ export default function App() {
       try{const v=await sbGetCfg("sj_custom_classes");if(v){const p=JSON.parse(v);setCustomClasses(p);lsSet("sj_custom_classes",p);}}catch{}
     })();
   },[]);
-  useEffect(()=>{(async()=>{try{const rows=await sbAll();setStudents(rows.map(r=>({...r.data,id:r.id})));setLoadStatus("ok");}catch{setLoadStatus("error");}})();},[]);
+  useEffect(()=>{DASH.onAuth=()=>{window.alert("로그인이 만료됐어요. 다시 로그인해주세요.");setIsLoggedIn(false);setIsReadOnly(false);};},[]);
+  useEffect(()=>{if(!isLoggedIn){DASH.token=null;setStudents([]);return;}(async()=>{try{const rows=await sbAll();setStudents(rows.map(r=>({...r.data,id:r.id})));setLoadStatus("ok");}catch{setLoadStatus("error");}})();},[isLoggedIn]);
 
   const hwTotal=useMemo(()=>hwTypes.reduce((s,t)=>s+t.count,0),[hwTypes]);
   const student=students.find(s=>s.id===selectedId);
@@ -943,7 +967,7 @@ export default function App() {
   const addStudent=async()=>{const id=uid();const ns=makeStudent(id);setStudents(p=>[...p,ns]);try{await sbSave(id,ns);}catch{}setSelectedId(id);setView("detail");setShowInfo(true);setDetailTab("study");};
   const delStudent=async id=>{setStudents(p=>p.filter(s=>s.id!==id));try{await sbRemove(id);}catch{}if(selectedId===id){setSelectedId(null);setView("dashboard");}};
   const bulkImport=()=>{const ex=students.map(s=>s.info.name);const toAdd=SEED.filter(s=>!ex.includes(s.n));if(!toAdd.length)return;const added=toAdd.map(seed=>{const id=uid();const ns=makeStudent(id,seed.n);ns.info.className=seed.c;ns.info.passedSessions=seed.p;return ns;});setStudents(p=>[...p,...added]);setBulkLoading(true);(async()=>{for(const ns of added){try{await sbSave(ns.id,ns);}catch{}await new Promise(r=>setTimeout(r,40));}setBulkLoading(false);setSaveStatus("saved");setTimeout(()=>setSaveStatus("idle"),3000);})();};
-  const importById=async()=>{const id=importId.trim();if(!id)return;try{const r=await fetch(`${SB_URL}/rest/v1/students?id=eq.${id}`,{headers:SBH});const rows=await r.json();if(!rows.length)return;const s={...rows[0].data,id:rows[0].id};setStudents(p=>{const ex=p.find(x=>x.id===s.id);return ex?p.map(x=>x.id===s.id?s:x):[...p,s];});setSelectedId(s.id);setView("report");setImportId("");}catch{}};
+  const importById=async()=>{const id=importId.trim();if(!id)return;try{const row=await sbView(id);if(!row)return;const s={...row.data,id:row.id};setStudents(p=>{const ex=p.find(x=>x.id===s.id);return ex?p.map(x=>x.id===s.id?s:x):[...p,s];});setSelectedId(s.id);setView("report");setImportId("");}catch{}};
   const doBulkMove=()=>{if(!bulkMoveCls)return;const upd=students.map(s=>selectedIds.includes(s.id)?{...s,info:{...s.info,className:bulkMoveCls}}:s);setStudents(upd);selectedIds.forEach(id=>{const s=upd.find(x=>x.id===id);if(s)saveStudent(s);});setSelectedIds([]);setSelectMode(false);setShowBulkMove(false);setBulkMoveCls("");};
 
   const visibleSess=student?SESSIONS.filter(s=>!s.subs.every(sub=>isPassed(sub.id,student.info))):SESSIONS;
